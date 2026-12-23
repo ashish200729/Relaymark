@@ -8,6 +8,13 @@
       "when": 1798031116734,
       "tag": "0000_create_worker_heartbeats",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798035024150,
+      "tag": "0001_add_auth",
+      "breakpoints": true
     }
   ]
 }

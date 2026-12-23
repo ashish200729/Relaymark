@@ -5,4 +5,5 @@ export {
   recordHeartbeat,
   type WorkerStatus,
 } from "./heartbeat.ts";
+export { countAttempt, type RateLimit } from "./rate-limit.ts";
 export * as schema from "./schema.ts";
