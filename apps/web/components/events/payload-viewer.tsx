@@ -57,7 +57,7 @@ export function PayloadViewer({ payload }: { payload: string }) {
         <code>
           {visible.map((line, index) => (
             <span className="grid grid-cols-[3rem_1fr] pr-4" key={index}>
-              <span aria-hidden="true" className="pr-4 text-right text-control select-none">
+              <span aria-hidden="true" className="pr-4 text-right text-muted-foreground select-none">
                 {index + 1}
               </span>
               <span className="min-w-0 wrap-anywhere whitespace-pre-wrap">
