@@ -2,10 +2,15 @@ import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { fetchUser } from "./api";
+import { fetchSetup, fetchUser } from "./api";
 
-// Call this wherever private data is read, not only at the top of a page.
+// Call one of these wherever private data is read, not only at the top of a page.
 export const requireUser = cache(async () => {
   const user = await fetchUser((await headers()).get("cookie"));
   return user ?? redirect("/sign-in");
+});
+
+export const requireSetup = cache(async () => {
+  const setup = await fetchSetup((await headers()).get("cookie"));
+  return setup ?? redirect("/sign-in");
 });
