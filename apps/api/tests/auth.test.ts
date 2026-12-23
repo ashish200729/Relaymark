@@ -51,7 +51,7 @@ async function signUp(email = newEmail()) {
 
 test("someone can sign up, sign out, and sign in again", async () => {
   const { email, cookie } = await signUp();
-  assert.deepEqual((await getMe(cookie)).json(), { email });
+  assert.deepEqual((await getMe(cookie)).json(), { email, setupStep: "project" });
 
   assert.equal((await post("sign-out", { headers: { cookie } })).statusCode, 200);
   assert.equal((await getMe(cookie)).statusCode, 401, "the old cookie stops working at once");
@@ -59,7 +59,7 @@ test("someone can sign up, sign out, and sign in again", async () => {
   // The email is not case sensitive.
   const again = await post("sign-in/email", { body: { email: email.toUpperCase(), password: PASSWORD } });
   assert.equal(again.statusCode, 200);
-  assert.deepEqual((await getMe(readCookie(again))).json(), { email });
+  assert.deepEqual((await getMe(readCookie(again))).json(), { email, setupStep: "project" });
 });
 
 test("the session cookie is hidden from scripts, and is sent only over HTTPS in production", async () => {

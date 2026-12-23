@@ -1,4 +1,4 @@
-import { CLIENT_IP_HEADER } from "@relaymark/shared";
+import { CLIENT_IP_HEADER, getSetupStep, type User } from "@relaymark/shared";
 import { fromNodeHeaders } from "better-auth/node";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -6,6 +6,7 @@ import { readClientIp } from "../lib/client-ip.ts";
 import { RequestError } from "../lib/request-error.ts";
 import { readAuthError } from "../services/auth-errors.ts";
 import { readUser, type Auth } from "../services/auth.ts";
+import type { SetupService } from "../services/setup.ts";
 
 const MAX_BODY_BYTES = 4 * 1024;
 
@@ -13,10 +14,11 @@ const credentialsSchema = z.object({ email: z.email().max(254), password: z.stri
 
 interface AuthRoutesOptions {
   auth: Auth;
+  setup: SetupService;
   webSecret: string;
 }
 
-export function authRoutes(app: FastifyInstance, { auth, webSecret }: AuthRoutesOptions, done: () => void): void {
+export function authRoutes(app: FastifyInstance, { auth, setup, webSecret }: AuthRoutesOptions, done: () => void): void {
   async function forward(request: FastifyRequest, reply: FastifyReply, body?: object) {
     const headers = fromNodeHeaders(request.headers);
     headers.set(CLIENT_IP_HEADER, readClientIp(request, webSecret));
@@ -48,11 +50,11 @@ export function authRoutes(app: FastifyInstance, { auth, webSecret }: AuthRoutes
 
   app.post("/api/auth/sign-out", { bodyLimit: MAX_BODY_BYTES }, (request, reply) => forward(request, reply));
 
-  app.get("/api/me", async (request, reply) => {
+  app.get("/api/me", async (request, reply): Promise<User> => {
     const user = await readUser(auth, fromNodeHeaders(request.headers));
     if (!user) throw new RequestError("not-signed-in", "You are not signed in.");
     reply.header("cache-control", "no-store");
-    return user;
+    return { email: user.email, setupStep: getSetupStep(await setup.read(user.id)) };
   });
 
   done();

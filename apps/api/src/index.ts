@@ -13,6 +13,7 @@ const app = buildApp({
   secret: env.AUTH_SECRET,
   webUrl: env.WEB_URL,
   webSecret: env.WEB_SECRET,
+  secretsKey: env.SECRETS_KEY,
   isBreachedPassword,
   logLevel: env.LOG_LEVEL,
 });

@@ -1,5 +1,5 @@
 import { countAttempt, schema, type Database } from "@relaymark/db";
-import { CLIENT_IP_HEADER, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, type User } from "@relaymark/shared";
+import { CLIENT_IP_HEADER, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@relaymark/shared";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { createAuthMiddleware } from "better-auth/api";
@@ -82,7 +82,7 @@ export function createAuth({ db, secret, webUrl, isBreachedPassword, log }: Auth
 
 export type Auth = ReturnType<typeof createAuth>;
 
-export async function readUser(auth: Auth, headers: Headers): Promise<User | null> {
+export async function readUser(auth: Auth, headers: Headers): Promise<{ id: string; email: string } | null> {
   const session = await auth.api.getSession({ headers });
-  return session && { email: session.user.email };
+  return session && { id: session.user.id, email: session.user.email };
 }

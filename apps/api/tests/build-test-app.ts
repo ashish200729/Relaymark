@@ -11,5 +11,6 @@ export const buildTestApp = (db: Database, webUrl = WEB_URL) =>
     secret: "only-the-tests-use-this-auth-secret",
     webUrl,
     webSecret: WEB_SECRET,
+    secretsKey: "only-the-tests-use-this-secrets-key",
     isBreachedPassword: (password) => Promise.resolve(password === BREACHED_PASSWORD),
   });
