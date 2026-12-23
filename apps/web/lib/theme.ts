@@ -49,19 +49,21 @@ export function setTheme(theme: Theme) {
   document.startViewTransition(() => apply(theme)).ready.catch(() => {});
 }
 
+// The same choice as themeScript, for a page that is drawn without running it.
+export const restoreTheme = () => apply(readSaved() ?? getSystemTheme());
+
 // Follows the system setting and choices made in other tabs.
 export function subscribeToTheme(listener: () => void) {
   const system = matchMedia(systemIsDark);
-  const refresh = () => apply(readSaved() ?? getSystemTheme());
   const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY || event.key === null) refresh();
+    if (event.key === STORAGE_KEY || event.key === null) restoreTheme();
   };
   listeners.add(listener);
-  system.addEventListener("change", refresh);
+  system.addEventListener("change", restoreTheme);
   window.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(listener);
-    system.removeEventListener("change", refresh);
+    system.removeEventListener("change", restoreTheme);
     window.removeEventListener("storage", onStorage);
   };
 }

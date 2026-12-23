@@ -1,20 +1,12 @@
 import type { Metadata } from "next";
-import { Geist_Mono, Instrument_Sans } from "next/font/google";
 import { ToastProvider } from "@/components/ui/toast";
+import { fontVariables } from "@/lib/fonts";
 import { themeScript } from "@/lib/theme";
 import "./globals.css";
 
-const instrumentSans = Instrument_Sans({
-  subsets: ["latin"],
-  variable: "--font-instrument-sans",
-});
-
-const geistMono = Geist_Mono({
-  subsets: ["latin"],
-  variable: "--font-geist-mono",
-});
-
 export const metadata: Metadata = {
+  // Links to the sharing image need the full address of the site.
+  metadataBase: process.env.WEB_URL ? new URL(process.env.WEB_URL) : undefined,
   title: { default: "Relaymark", template: "%s · Relaymark" },
   description: "Relaymark saves every webhook the moment it arrives, then delivers it when your app is ready.",
 };
@@ -23,7 +15,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${instrumentSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${fontVariables} h-full antialiased`}
       data-scroll-behavior="smooth"
       // The script below sets data-theme before React starts.
       suppressHydrationWarning
