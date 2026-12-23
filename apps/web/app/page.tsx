@@ -1,13 +1,21 @@
-import { Gallery } from "./components/_gallery/gallery";
+import { EventStory } from "@/components/landing/event-story";
+import { Hero } from "@/components/landing/hero";
+import { MissedEvents } from "@/components/landing/missed-events";
+import { Recovery } from "@/components/landing/recovery";
+import { SiteFooter } from "@/components/landing/site-footer";
+import { SiteHeader } from "@/components/landing/site-header";
 
 export default function HomePage() {
-  // Temporary: shows every component here until the real home page exists.
-  if (process.env.NODE_ENV === "development") return <Gallery />;
-
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-2 px-6 py-16">
-      <h1 className="text-2xl font-medium tracking-tight">Relaymark</h1>
-      <p className="text-muted-foreground">Nothing is built here yet.</p>
-    </main>
+    <>
+      <SiteHeader />
+      <main>
+        <Hero />
+        <MissedEvents />
+        <EventStory />
+        <Recovery />
+      </main>
+      <SiteFooter />
+    </>
   );
 }
