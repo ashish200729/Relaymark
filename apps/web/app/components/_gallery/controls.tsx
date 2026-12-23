@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button, IconButton, type ButtonState } from "@/components/ui/button";
 import { Checkbox, Switch } from "@/components/ui/checkbox";
 import { CopyButton } from "@/components/ui/copy-button";
-import { Field, Input, SearchInput, Select, Textarea } from "@/components/ui/field";
+import { Field, Input, PasswordInput, SearchInput, Select, Textarea } from "@/components/ui/field";
 import { Segmented } from "@/components/ui/segmented";
 import { Example, Section } from "./section";
 
@@ -125,6 +125,9 @@ function Forms() {
         </Field>
         <Field label="Plan" hint="A disabled field says why in its hint.">
           <Input disabled value="Set by the server" />
+        </Field>
+        <Field label="Password">
+          <PasswordInput autoComplete="off" defaultValue="violet kettle under the stairs" />
         </Field>
         <Field label="Note" optional>
           <Textarea placeholder="Who to call when this app stops answering" />

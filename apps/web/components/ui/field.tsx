@@ -1,8 +1,9 @@
 "use client";
 
-import { createContext, useContext, useId, type ComponentProps, type ReactNode } from "react";
+import { createContext, useContext, useId, useState, type ComponentProps, type ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { Icon } from "./icon";
+import { Reveal } from "./reveal";
 
 interface FieldContextValue {
   id: string;
@@ -38,34 +39,67 @@ export function Field({ label, hint, error, optional = false, children }: FieldP
 
   return (
     <FieldContext value={{ id, messageId, invalid: Boolean(error) }}>
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-baseline justify-between gap-3 text-sm">
+      <div>
+        <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
           <label className="font-medium" htmlFor={id}>
             {label}
           </label>
           {optional && <span className="text-ui text-muted-foreground">Optional</span>}
         </div>
         {children}
-        {message && (
-          <p
-            className={cx("flex gap-1 text-ui", error ? "text-attention" : "text-muted-foreground")}
-            id={messageId}
-          >
-            {error && <Icon className="mt-0.5 shrink-0" name="alert" />}
-            {message}
-          </p>
-        )}
+        <Reveal>
+          {message && (
+            <p
+              className={cx(
+                "flex gap-1 pt-1.5 text-ui transition-opacity delay-75 duration-300 ease-out starting:opacity-0",
+                error ? "text-attention" : "text-muted-foreground",
+              )}
+              id={messageId}
+              // Fades in once for each kind of message, not each time its words change.
+              key={error ? "error" : "hint"}
+            >
+              {error && <Icon className="mt-0.5 shrink-0" name="alert" />}
+              {message}
+            </p>
+          )}
+        </Reveal>
       </div>
     </FieldContext>
   );
 }
 
-// 16px text on phones stops iOS from zooming in when the field gets focus.
+// 16px text on phones stops iOS from zooming in when the field gets focus. The
+// "autofill" part covers the blue that browsers paint on fields they filled in.
 const control =
-  "w-full rounded-control border border-border-strong bg-card text-base transition-[border-color,box-shadow] duration-200 ease-out placeholder:text-muted-foreground hover:border-control focus:border-foreground focus:ring-3 focus:ring-foreground/10 focus:outline-none aria-invalid:border-attention aria-invalid:focus:ring-attention/15 disabled:pointer-events-none disabled:bg-muted disabled:text-muted-foreground sm:text-sm";
+  "w-full rounded-control border border-border-strong bg-card text-base transition-[border-color,box-shadow] duration-200 ease-out placeholder:text-muted-foreground hover:border-control focus:border-control focus:ring-3 focus:ring-foreground/10 focus:outline-none aria-invalid:border-attention aria-invalid:focus:ring-attention/15 disabled:pointer-events-none disabled:bg-muted disabled:text-muted-foreground autofill:inset-shadow-[0_0_0_3rem_var(--card)] autofill:transition-none autofill:[-webkit-text-fill-color:var(--foreground)] sm:text-sm";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input {...useFieldProps()} {...props} className={cx(control, "h-10 px-3 sm:h-9", className)} />;
+}
+
+// It can show what was typed. Pasting and password managers work as usual.
+export function PasswordInput({ className, ...props }: ComponentProps<"input">) {
+  const [isShown, setIsShown] = useState(false);
+  return (
+    <div className="relative">
+      <Input
+        autoCapitalize="none"
+        spellCheck={false}
+        {...props}
+        className={cx("pr-11", className)}
+        type={isShown ? "text" : "password"}
+      />
+      <button
+        aria-label="Show password"
+        aria-pressed={isShown}
+        className="touch-target absolute! top-1/2 right-2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition duration-200 ease-out hover:bg-accent hover:text-foreground active:scale-90"
+        onClick={() => setIsShown(!isShown)}
+        type="button"
+      >
+        <Icon name={isShown ? "eyeOff" : "eye"} />
+      </button>
+    </div>
+  );
 }
 
 export function Textarea({ className, ...props }: ComponentProps<"textarea">) {

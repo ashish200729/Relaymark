@@ -53,7 +53,7 @@ export function EmptyState({ title, children, action }: EmptyStateProps) {
         <path d="M24 12h72" stroke="currentColor" strokeDasharray="2 6" strokeLinecap="round" strokeWidth="1.5" />
         <circle cx="108" cy="12" r="5.25" stroke="currentColor" strokeDasharray="2 3" strokeWidth="1.5" />
       </svg>
-      <h3 className="mt-5 text-base font-medium">{title}</h3>
+      <h2 className="mt-5 text-base font-medium">{title}</h2>
       {children && <div className="mt-1 max-w-[44ch] text-sm text-pretty text-muted-foreground">{children}</div>}
       {action && <div className="mt-5">{action}</div>}
     </div>
