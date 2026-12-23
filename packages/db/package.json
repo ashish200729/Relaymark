@@ -11,6 +11,7 @@
     "migrate": "node --env-file-if-exists=../../.env.local src/migrate.ts"
   },
   "dependencies": {
+    "@relaymark/shared": "workspace:*",
     "drizzle-orm": "catalog:",
     "pg": "^8.23.1"
   },

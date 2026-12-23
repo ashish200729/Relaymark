@@ -15,6 +15,20 @@
       "when": 1798035024150,
       "tag": "0001_add_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798037592684,
+      "tag": "0002_add_setup",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798039005102,
+      "tag": "0003_add_source_name",
+      "breakpoints": true
     }
   ]
 }

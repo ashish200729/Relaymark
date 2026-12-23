@@ -1,3 +1,4 @@
+import { SOURCE_KINDS } from "@relaymark/shared";
 import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
@@ -85,4 +86,52 @@ export const rateLimits = pgTable(
     resetsAt: time("resets_at").notNull(),
   },
   (table) => [index("rate_limits_resets_at_idx").on(table.resetsAt)],
+);
+
+// Everything someone sets up belongs to a project. Each person has one for now.
+export const projects = pgTable("projects", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: uuid("owner_id")
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  createdAt: time("created_at").notNull().defaultNow(),
+});
+
+// A service that sends us webhooks.
+export const sources = pgTable(
+  "sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: SOURCE_KINDS }).notNull(),
+    // Only a custom source needs one. The others are known by their kind.
+    name: text("name"),
+    // The private part of the address this service sends to.
+    token: text("token").notNull().unique(),
+    // Proves an event really came from the service. Encrypted by the API.
+    secret: text("secret"),
+    // When its first event arrived.
+    connectedAt: time("connected_at"),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("sources_project_id_idx").on(table.projectId)],
+);
+
+// Somewhere events are delivered. Without a URL, it is our own test app.
+export const apps = pgTable(
+  "apps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    url: text("url"),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("apps_project_id_idx").on(table.projectId)],
 );
