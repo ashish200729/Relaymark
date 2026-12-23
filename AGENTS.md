@@ -39,12 +39,14 @@ Add a folder or package only when code needs it.
 - Tailwind CSS and our own components only: no UI, icon or CSS library. Pop-ups use the browser's `<dialog>` and popover.
 - Colours come from the tokens in `apps/web/app/globals.css`. Never write a hex value in a component.
 - The interface is neutral. Only `attention` (needs you) and `waiting` (retrying) carry colour. "Delivered" stays grey so trouble stands out.
+- `lib/theme.ts` owns the light and dark theme. Colours change through the tokens; use `dark:` only when a shape changes.
 - Status is never shown by colour alone: it also has an icon and words.
 - Instrument Sans for text. Geist Mono only for event names, IDs and raw data.
 - Text needs at least 4.5:1 contrast in both themes.
 - Movement answers a touch or explains a change; nothing moves for decoration. Use `ease-spring` for things that travel and `ease-out` for things that appear. It must still work with reduced motion on.
 - A button's `state` goes idle, busy, done. Show "done" only after the server confirms. The travelling dot is our only loading mark.
-- `components/ui` knows nothing about webhooks. `components/events` does.
+- `components/ui` knows nothing about webhooks. `components/events` does. `components/landing` is the home page.
+- The home page claims only what the product does, and its samples say they are samples. Its paintings are public domain, and the footer credits them.
 
 ## Rules
 
