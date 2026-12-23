@@ -1,29 +1,166 @@
 @import "tailwindcss";
+@import "../components/ui/button.css";
 
+/* Each colour is light-dark(light, dark). It follows the system setting, or the
+   nearest data-theme attribute. The interface itself stays neutral: only
+   "attention" (needs you) and "waiting" (retrying) carry colour. */
 :root {
   color-scheme: light dark;
-  --background: #ffffff;
-  --foreground: #171717;
-  --muted: #666666;
+
+  --background: light-dark(#f8f7f4, #171614);
+  --card: light-dark(#ffffff, #1f1e1b);
+  --muted: light-dark(#efede8, #282723);
+  --accent: light-dark(#edebe6, #2d2b27);
+
+  /* The selected option inside a muted track. */
+  --raised: light-dark(#ffffff, #403e38);
+
+  --foreground: light-dark(#292925, #eeece6);
+  --soft-foreground: light-dark(#52514b, #b9b6ad);
+  --muted-foreground: light-dark(#6a6962, #9c998f);
+
+  --border: light-dark(#e5e3de, #34322d);
+  --border-strong: light-dark(#cbc8bf, #4c4942);
+  --control: light-dark(#8f8d84, #7f7b71);
+
+  --primary: light-dark(#292925, #eeece6);
+  --primary-foreground: light-dark(#ffffff, #1a1a17);
+
+  --attention: light-dark(#b5361b, #ff8a66);
+  --attention-surface: light-dark(#faece6, #3a211a);
+  --attention-foreground: light-dark(#ffffff, #1a1a17);
+  --waiting: light-dark(#7d560f, #e2b45c);
+  --waiting-surface: light-dark(#f8f1e0, #332916);
+
+  /* Light and shade on buttons. "key" is a filled button, "key-soft" a plain one. */
+  --key-light: light-dark(rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.9));
+  --key-shade: light-dark(rgb(0 0 0 / 0.35), rgb(60 55 40 / 0.22));
+  --key-sheen: light-dark(rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.75));
+  --key-drop: light-dark(rgb(41 41 37 / 0.24), rgb(0 0 0 / 0.5));
+  --key-well: light-dark(rgb(255 255 255 / 0.13), rgb(41 41 37 / 0.09));
+  --key-well-shade: light-dark(rgb(0 0 0 / 0.3), rgb(41 41 37 / 0.2));
+  --key-well-light: light-dark(rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.7));
+  --key-face: light-dark(#ffffff, #2a2824);
+  --key-soft-well: light-dark(#efede8, #1b1a17);
+  --key-soft-shade: light-dark(rgb(41 41 37 / 0.07), rgb(0 0 0 / 0.3));
+  --key-soft-sheen: light-dark(rgb(41 41 37 / 0.035), rgb(255 255 255 / 0.05));
+  --key-soft-drop: light-dark(rgb(41 41 37 / 0.07), rgb(0 0 0 / 0.3));
+
+  --overlay: light-dark(rgb(41 41 37 / 0.32), rgb(0 0 0 / 0.6));
+  --float-shadow: light-dark(rgb(41 41 37 / 0.16), rgb(0 0 0 / 0.5));
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0f0f0f;
-    --foreground: #ededed;
-    --muted: #a0a0a0;
-  }
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-card: var(--card);
   --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-raised: var(--raised);
+  --color-foreground: var(--foreground);
+  --color-soft-foreground: var(--soft-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-control: var(--control);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-attention: var(--attention);
+  --color-attention-surface: var(--attention-surface);
+  --color-attention-foreground: var(--attention-foreground);
+  --color-waiting: var(--waiting);
+  --color-waiting-surface: var(--waiting-surface);
+  --color-overlay: var(--overlay);
+
+  --font-sans: var(--font-instrument-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.25rem;
+
+  --shadow-float: 0 0 0 1px var(--border), 0 16px 40px -12px var(--float-shadow);
+
+  --radius-control: 0.625rem;
+
+  --ease-color: cubic-bezier(0.4, 0, 0.2, 1);
+  /* A damped spring that passes its target by 2%: felt, not seen. */
+  --ease-spring: linear(
+    0, 0.052, 0.172, 0.32, 0.47, 0.607, 0.723, 0.817, 0.888, 0.939, 0.975, 0.998, 1.011, 1.018, 1.02, 1.019, 1.017,
+    1.014, 1.011, 1.008, 1.006, 1.004, 1.002, 1
+  );
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
+  * {
+    border-color: var(--border);
+  }
+
   body {
     background: var(--background);
     color: var(--foreground);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
+  }
+
+  /* Lets "What came back" and similar sections open smoothly where supported. */
+  :root {
+    interpolate-size: allow-keywords;
+  }
+
+  details::details-content {
+    height: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      height 280ms var(--ease-out),
+      opacity 200ms var(--ease-color),
+      content-visibility 280ms allow-discrete;
+  }
+
+  details[open]::details-content {
+    height: auto;
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after,
+    ::backdrop {
+      transition-duration: 1ms !important;
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
+}
+
+/* Gives small controls a finger-sized target without making them look bigger. */
+@utility touch-target {
+  @media (pointer: coarse) {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -6px;
+    }
   }
 }
