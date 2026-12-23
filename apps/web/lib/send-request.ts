@@ -7,25 +7,29 @@ export interface RequestFailure {
   retryAfterSeconds?: number;
 }
 
-// The one way the browser asks the API to do something. It never throws:
-// it returns what went wrong, or nothing when it worked.
-export async function sendRequest(path: `/api/${string}`, body: object = {}): Promise<RequestFailure | undefined> {
-  let response: Response;
+export type RequestResult<Data> = { data: Data; failure?: undefined } | { failure: RequestFailure };
+
+// The one way the browser asks the API to do something. It never throws: it
+// returns either the answer or what went wrong.
+export async function sendRequest<Data = unknown>(
+  method: "POST" | "PUT" | "PATCH",
+  path: `/api/${string}`,
+  body: object = {},
+): Promise<RequestResult<Data>> {
   try {
-    response = await fetch(path, {
-      method: "POST",
+    const response = await fetch(path, {
+      method,
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
+    // When the API is down, the answer comes from a server in front of it and is
+    // not in our format.
+    const answer: unknown = await response.json().catch(() => undefined);
+    if (response.ok) return { data: answer as Data };
+    return { failure: (answer as Partial<ErrorResponse> | undefined)?.error ?? { code: "server-error" } };
   } catch {
-    return { code: "unreachable" };
+    return { failure: { code: "unreachable" } };
   }
-  if (response.ok) return;
-
-  // When the API is down, the answer comes from a server in front of it and is
-  // not in our format.
-  const answer = (await response.json().catch(() => undefined)) as Partial<ErrorResponse> | undefined;
-  return answer?.error ?? { code: "server-error" };
 }
 
 // Words for the failures that can happen anywhere. A page adds its own only for
@@ -40,7 +44,9 @@ export function explainFailure({ code, retryAfterSeconds }: RequestFailure): { t
         advice: `Wait ${retryAfterSeconds ? formatWait(retryAfterSeconds) : "a moment"}, then try again.`,
       };
     case "not-signed-in":
-      return { title: "You are signed out", advice: "Sign in again to continue." };
+      return { title: "You are signed out", advice: "Reload the page to sign in again." };
+    case "not-found":
+      return { title: "This was changed somewhere else", advice: "Reload the page to see the latest." };
     default:
       return { title: "Something went wrong on our side", advice: "Try again in a moment." };
   }

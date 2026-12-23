@@ -95,7 +95,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
 
     // The last message stays until there is an answer, so the form holds still.
     setState("busy");
-    const refused = await sendRequest(`/api/auth/${mode}/email`, { email, password });
+    const { failure: refused } = await sendRequest("POST", `/api/auth/${mode}/email`, { email, password });
     if (!refused) {
       setState("done");
       // A full page load, so nothing from before signing in is left in memory.
@@ -130,7 +130,6 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
           <Input
             autoCapitalize="none"
             autoComplete="email"
-            className="h-11!"
             inputMode="email"
             name="email"
             onBlur={recheckEmail}
@@ -143,14 +142,13 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
         <Field error={passwordError} hint={passwordHint} label="Password">
           <PasswordInput
             autoComplete={passwordAutoComplete}
-            className="h-11!"
             name="password"
             onBlur={recheckPassword}
             onChange={recheckPassword}
             required
           />
         </Field>
-        <Button busyLabel={busy} className="mt-1 w-full" doneLabel={done} size="lg" state={state} type="submit" variant="primary">
+        <Button busyLabel={busy} className="mt-1 w-full" doneLabel={done} size="field" state={state} type="submit" variant="primary">
           {action}
         </Button>
       </div>
