@@ -19,7 +19,7 @@ export function FilterPills<Value extends string>({ label, options, value, onCha
   return (
     <div
       aria-label={label}
-      className="group/pills relative -m-1 flex max-w-full gap-1 overflow-x-auto p-1 [scrollbar-width:none]"
+      className="group/pills relative -m-1 flex max-w-[calc(100%+0.5rem)] gap-1 overflow-x-auto p-1"
       ref={track}
       role="radiogroup"
     >

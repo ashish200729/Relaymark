@@ -48,7 +48,7 @@ export function PayloadViewer({ payload }: { payload: string }) {
       <pre
         aria-label="Event data"
         className={cx(
-          "overflow-auto py-3 font-mono text-xs/5 focus-visible:-outline-offset-2",
+          "scroll-fade overflow-auto py-3 font-mono text-xs/5 focus-visible:-outline-offset-2",
           expanded && "max-h-112",
         )}
         role="region"

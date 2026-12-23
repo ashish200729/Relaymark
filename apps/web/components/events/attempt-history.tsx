@@ -42,7 +42,7 @@ function AttemptRow({ attempt, waited }: { attempt: Attempt; waited: string | un
               <Icon className="transition-transform duration-150 group-open:rotate-90" name="chevronRight" size={12} />
               What came back
             </summary>
-            <pre className="mt-1.5 max-h-60 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs/5 wrap-anywhere whitespace-pre-wrap">
+            <pre className="mt-1.5 max-h-60 scroll-fade overflow-auto rounded-lg bg-muted p-3 font-mono text-xs/5 wrap-anywhere whitespace-pre-wrap">
               {body}
             </pre>
           </details>

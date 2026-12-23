@@ -41,7 +41,7 @@ export function Tabs<Value extends string>({ label, id: givenId, tabs, value, on
     <div>
       <div
         aria-label={label}
-        className="group/tabs relative flex gap-5 overflow-x-auto border-b [scrollbar-width:none]"
+        className="group/tabs relative flex gap-5 overflow-x-auto border-b"
         onKeyDown={handleKeyDown}
         ref={list}
         role="tablist"
