@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { DrawnCheck, Icon, RelayDot, type IconName } from "./icon";
@@ -124,6 +125,23 @@ export function Button({
         state={state}
       />
     </button>
+  );
+}
+
+interface ButtonLinkProps extends ComponentProps<typeof Link> {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+}
+
+// Looks like a button, but goes to another page.
+export function ButtonLink({ variant = "secondary", size = "md", className, ...props }: ButtonLinkProps) {
+  return (
+    <Link
+      {...props}
+      className={cx("button touch-target", sizes[size], className)}
+      data-state="idle"
+      data-variant={variant}
+    />
   );
 }
 

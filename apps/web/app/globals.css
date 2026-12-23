@@ -1,10 +1,17 @@
 @import "tailwindcss";
 @import "../components/ui/button.css";
 
-/* Each colour is light-dark(light, dark). It follows the system setting, or the
-   nearest data-theme attribute. The interface itself stays neutral: only
-   "attention" (needs you) and "waiting" (retrying) carry colour. */
-:root {
+/* For the few things that change shape, not just colour, with the page's theme. */
+@custom-variant dark (&:where([data-theme="dark"] *));
+
+/* Each colour is light-dark(light, dark). It follows the nearest data-theme
+   attribute, which lib/theme.ts keeps on <html>, or else the system setting. The interface itself stays neutral: only
+   "attention" (needs you) and "waiting" (retrying) carry colour.
+
+   The build works out light-dark() where a token is declared, so the tokens are
+   declared again on every data-theme element. */
+:root,
+[data-theme] {
   color-scheme: light dark;
 
   --background: light-dark(#f8f7f4, #171614);
@@ -46,6 +53,10 @@
   --key-soft-sheen: light-dark(rgb(41 41 37 / 0.035), rgb(255 255 255 / 0.05));
   --key-soft-drop: light-dark(rgb(41 41 37 / 0.07), rgb(0 0 0 / 0.3));
 
+  /* Laid over the painting: night in the dark theme, and weather during an outage. */
+  --art-shade: light-dark(rgb(0 0 0 / 0), rgb(16 16 13 / 0.55));
+  --art-storm: light-dark(rgb(47 56 60 / 0.5), rgb(10 12 13 / 0.5));
+
   --overlay: light-dark(rgb(41 41 37 / 0.32), rgb(0 0 0 / 0.6));
   --float-shadow: light-dark(rgb(41 41 37 / 0.16), rgb(0 0 0 / 0.5));
 }
@@ -78,6 +89,8 @@
   --color-waiting: var(--waiting);
   --color-waiting-surface: var(--waiting-surface);
   --color-overlay: var(--overlay);
+  --color-art-shade: var(--art-shade);
+  --color-art-storm: var(--art-storm);
 
   --font-sans: var(--font-instrument-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
@@ -106,6 +119,10 @@
 
   body {
     background: var(--background);
+  }
+
+  body,
+  [data-theme] {
     color: var(--foreground);
   }
 
@@ -118,6 +135,23 @@
   :focus-visible {
     outline: 2px solid var(--foreground);
     outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  /* Changing theme fades the whole page at once. Clicks still go through. */
+  ::view-transition {
+    pointer-events: none;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 420ms;
+    animation-timing-function: var(--ease-color);
   }
 
   /* Lets "What came back" and similar sections open smoothly where supported. */
@@ -162,5 +196,39 @@
       position: absolute;
       inset: -6px;
     }
+  }
+}
+
+/* Page entrances. Everything is visible without them, and they do not run when
+   someone prefers less motion. */
+@utility enter {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: enter 700ms var(--ease-out) var(--enter-delay, 0ms) backwards;
+  }
+}
+
+@utility enter-far {
+  @media (prefers-reduced-motion: no-preference) {
+    --enter-distance: 28px;
+    animation: enter 900ms var(--ease-out) var(--enter-delay, 0ms) backwards;
+  }
+}
+
+/* Follows the scroll position, so it is as smooth as the scroll itself. */
+@utility reveal {
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      --enter-distance: 28px;
+      animation: enter linear backwards;
+      animation-timeline: view();
+      animation-range: entry 0% entry min(70%, 240px);
+    }
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--enter-distance, 12px));
   }
 }
