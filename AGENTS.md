@@ -45,8 +45,21 @@ Add a folder or package only when code needs it.
 - Text needs at least 4.5:1 contrast in both themes.
 - Movement answers a touch or explains a change; nothing moves for decoration. Use `ease-spring` for things that travel and `ease-out` for things that appear. It must still work with reduced motion on.
 - A button's `state` goes idle, busy, done. Show "done" only after the server confirms. The travelling dot is our only loading mark.
-- `components/ui` knows nothing about webhooks. `components/events` does. `components/landing` is the home page.
+- `components/ui` knows nothing about webhooks. `components/events` does. `components/auth` is signing in, and `components/landing` is the home page.
 - The home page claims only what the product does, and its samples say they are samples. Its paintings are public domain, and the footer credits them.
+
+## Signing in
+
+- Better Auth runs in the API with email and password only. `apps/api/src/routes/auth.ts` lists the few endpoints that can be reached; add one only when a page needs it.
+- The browser calls `/api/*` on the web app, and `apps/web/proxy.ts` passes it to the API. Never call the API from the browser directly.
+- Pages with private data call `requireUser()` where they read it. `proxy.ts` redirects early, but is not the check that protects data.
+- Better Auth checks its tables against the schema, so keep the columns it expects, even unused ones.
+
+## Errors
+
+- Every failed API request is answered by `apps/api/src/plugins/errors.ts`, in the shape `packages/shared/src/errors.ts` describes. To refuse a request, throw a `RequestError`; never build an error reply in a route. Anything else that is thrown becomes a plain "server error", and its details go only to the log.
+- In the browser, call the API with `sendRequest()` from `apps/web/lib/send-request.ts`. It returns what went wrong and never throws. Take the words from `explainFailure()`, and write new ones only when a page can say something more helpful.
+- A page that cannot load its data throws, and `app/error.tsx` shows it with a way to try again.
 
 ## Rules
 

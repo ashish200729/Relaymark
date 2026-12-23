@@ -9,7 +9,7 @@ pnpm install
 pnpm dev
 ```
 
-`pnpm dev` creates `.env.local`, starts Postgres, applies migrations, and runs the web app, API and worker together.
+`pnpm dev` creates `.env.local` with random secrets, starts Postgres, applies migrations, and runs the web app, API and worker together.
 
 - Web: http://localhost:3000
 - API: http://localhost:4000/status shows whether the database and worker are running
@@ -30,8 +30,17 @@ In production, build the API and worker from the project root with `docker build
 | Name | Used by | Default |
 | --- | --- | --- |
 | `DATABASE_URL` | API, worker, migrations | none, required |
+| `WEB_URL` | API, web | none, required. The address people open. It must start with `https` in production, or session cookies are sent without encryption |
+| `API_URL` | web | none, required. Where the web app reaches the API |
+| `AUTH_SECRET` | API | none, required. Signs session cookies; changing it signs everyone out |
+| `WEB_SECRET` | API, web | none, required. The same value in both, so the API trusts what the web app says about visitors |
 | `HOST` | API | `0.0.0.0` |
 | `PORT` | API | `4000` |
 | `LOG_LEVEL` | API, worker | `info` |
 
+Make a secret with `openssl rand -base64 32`.
+
 ## Known problems
+
+- Relaymark cannot send email yet, so nobody can reset a forgotten password, and sign-up does not check that an email is real.
+- For the same reason, the sign-up page says when an email already has an account.
