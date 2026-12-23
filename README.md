@@ -34,6 +34,7 @@ In production, build the API and worker from the project root with `docker build
 | `API_URL` | web | none, required. Where the web app reaches the API |
 | `AUTH_SECRET` | API | none, required. Signs session cookies; changing it signs everyone out |
 | `WEB_SECRET` | API, web | none, required. The same value in both, so the API trusts what the web app says about visitors |
+| `SECRETS_KEY` | API | none, required. Encrypts the signing secrets people save; changing it makes the saved ones unreadable |
 | `HOST` | API | `0.0.0.0` |
 | `PORT` | API | `4000` |
 | `LOG_LEVEL` | API, worker | `info` |
@@ -42,5 +43,6 @@ Make a secret with `openssl rand -base64 32`.
 
 ## Known problems
 
+- Relaymark does not receive or deliver webhooks yet. The addresses shown during setup are not live, and checking a source there uses a sample, which the page says.
 - Relaymark cannot send email yet, so nobody can reset a forgotten password, and sign-up does not check that an email is real.
 - For the same reason, the sign-up page says when an email already has an account.
