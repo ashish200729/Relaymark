@@ -96,15 +96,17 @@ function EventList() {
       </div>
       {matching.length > 0 ? (
         <>
-          <EventTable
-            events={matching.slice(0, shown)}
-            onOpen={(event) => {
-              setOpened(event);
-              setPanelOpen(true);
-            }}
-            onSelectionChange={setSelectedIds}
-            selectedIds={selectedIds}
-          />
+          <div className="overflow-hidden rounded-2xl border bg-card">
+            <EventTable
+              events={matching.slice(0, shown)}
+              getHref={() => "#events"}
+              onOpen={(event) => {
+                setOpened(event);
+                setPanelOpen(true);
+              }}
+              selection={{ ids: selectedIds, onChange: setSelectedIds }}
+            />
+          </div>
           <LoadMore
             noun="events"
             onLoadMore={() => setShown(shown + 50)}

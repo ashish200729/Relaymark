@@ -1,3 +1,5 @@
+import type { SourceKind } from "@relaymark/shared";
+
 // What the event components draw. The API will return these shapes; move them to
 // packages/shared when it does.
 export type DeliveryStatus = "needs-you" | "retrying" | "waiting" | "delivered";
@@ -24,7 +26,10 @@ export interface Delivery {
 export interface WebhookEvent {
   id: string;
   source: string;
+  kind?: SourceKind;
   type: string;
+  // What it means in plain words, such as who paid. Not every event says.
+  summary?: string;
   receivedAt: string;
   payload: string;
   deliveries: Delivery[];

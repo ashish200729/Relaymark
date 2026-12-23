@@ -22,14 +22,20 @@ const marks: Record<SourceKind, string> = {
   custom: "M4 9.25a2.75 2.75 0 1 1 0 5.5 2.75 2.75 0 0 1 0-5.5ZM8.5 11h9.1l-3.3-3.3 1.4-1.4 5.7 5.7-5.7 5.7-1.4-1.4 3.3-3.3H8.5z",
 };
 
+export function SourceGlyph({ kind, className }: { kind: SourceKind; className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} fill="currentColor" viewBox="0 0 24 24">
+      <path d={marks[kind]} />
+    </svg>
+  );
+}
+
 export function SourceMark({ kind, className }: { kind: SourceKind; className?: string }) {
   return (
     <span
       className={cx("flex size-10 shrink-0 items-center justify-center rounded-control bg-muted text-soft-foreground", className)}
     >
-      <svg aria-hidden="true" className="size-[45%]" fill="currentColor" viewBox="0 0 24 24">
-        <path d={marks[kind]} />
-      </svg>
+      <SourceGlyph className="size-[45%]" kind={kind} />
     </span>
   );
 }

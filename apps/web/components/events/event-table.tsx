@@ -1,24 +1,28 @@
+import Link from "next/link";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Row, Table, Td, Th } from "@/components/ui/table";
+import { Row, Td, Th } from "@/components/ui/table";
 import { Time } from "@/components/ui/time";
-import { formatCount } from "@/lib/format";
-import { StatusBadge } from "./status-badge";
-import { getMostUrgentStatus, type WebhookEvent } from "./types";
+import { cx } from "@/lib/cx";
+import { RouteStatus } from "./route-mark";
+import { SourceGlyph } from "./source-kinds";
+import type { WebhookEvent } from "./types";
 
-interface EventTableProps {
-  events: WebhookEvent[];
-  selectedIds: ReadonlySet<string>;
-  onSelectionChange: (ids: Set<string>) => void;
-  onOpen: (event: WebhookEvent) => void;
+interface EventTableProps<Event extends WebhookEvent> {
+  events: Event[];
+  // Leave it out for a list that is only for reading.
+  selection?: { ids: ReadonlySet<string>; onChange: (ids: Set<string>) => void };
+  openedId?: string;
+  // For a few rows that need no explaining. Screen readers still hear it.
+  hidesHeader?: boolean;
+  // Every event has an address, so it can open in a new tab too.
+  getHref: (event: Event) => string;
+  onOpen?: (event: Event) => void;
 }
 
-function describeProgress(event: WebhookEvent): string {
-  const delivered = event.deliveries.filter((delivery) => delivery.status === "delivered").length;
-  const total = event.deliveries.length;
-  return delivered === total ? formatCount(total, "app") : `${delivered} of ${formatCount(total, "app")}`;
-}
-
-export function EventTable({ events, selectedIds, onSelectionChange, onOpen }: EventTableProps) {
+// What happened comes first, in plain words. It fits the space it is given:
+// beside an opened event it keeps only what is needed to choose the next one.
+export function EventTable<Event extends WebhookEvent>({ events, selection, openedId, hidesHeader = false, getHref, onOpen }: EventTableProps<Event>) {
+  const selectedIds = selection?.ids ?? new Set<string>();
   const selectedHere = events.filter((event) => selectedIds.has(event.id)).length;
   const allSelected = events.length > 0 && selectedHere === events.length;
 
@@ -28,66 +32,102 @@ export function EventTable({ events, selectedIds, onSelectionChange, onOpen }: E
       if (selected) next.add(id);
       else next.delete(id);
     }
-    onSelectionChange(next);
+    selection?.onChange(next);
   }
 
   return (
-    <Table label="Events">
-      <thead>
-        <tr>
-          <Th className="w-11 pr-0 pl-4">
-            <Checkbox
-              checked={allSelected}
-              hideLabel
-              indeterminate={selectedHere > 0 && !allSelected}
-              label="Select all events shown"
-              onChange={(selected) => toggle(events.map((event) => event.id), selected)}
-            />
-          </Th>
-          <Th>Event</Th>
-          <Th className="hidden w-28 sm:table-cell">Received</Th>
-          <Th className="hidden w-24 md:table-cell">Reached</Th>
-          <Th className="w-31 sm:w-32">Status</Th>
-        </tr>
-      </thead>
-      <tbody>
-        {events.map((event) => (
-          <Row className="relative" key={event.id} selected={selectedIds.has(event.id)}>
-            <Td className="relative z-1 pr-0 pl-4">
-              <Checkbox
-                checked={selectedIds.has(event.id)}
-                hideLabel
-                label={`Select ${event.type} from ${event.source}`}
-                onChange={(selected) => toggle([event.id], selected)}
-              />
-            </Td>
-            <Td>
-              <button
-                className="block w-full cursor-pointer truncate text-left font-mono text-ui font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-foreground"
-                onClick={() => onOpen(event)}
-                title={event.type}
-                type="button"
+    <div className="@container">
+      <table aria-label="Events" className="w-full table-fixed border-collapse">
+        <thead className={cx(hidesHeader && "[&_th]:h-0 [&_th]:py-0 [&_th]:text-[0px] [&_th]:leading-[0]")}>
+          <tr>
+            {selection && (
+              <Th className="w-11 pr-0 pl-4 sm:pl-5">
+                <Checkbox
+                  checked={allSelected}
+                  hideLabel
+                  indeterminate={selectedHere > 0 && !allSelected}
+                  label="Select all events shown"
+                  onChange={(selected) => toggle(events.map((event) => event.id), selected)}
+                />
+              </Th>
+            )}
+            <Th className={cx(!selection && "pl-4 sm:pl-5")}>What happened</Th>
+            <Th className="hidden w-60 @3xl:table-cell">Event</Th>
+            <Th className="w-31 @3xl:w-34">Status</Th>
+            <Th className="hidden w-32 pr-5 text-right @xl:table-cell">Received</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {events.map((event) => {
+            const isSelected = selectedIds.has(event.id);
+            return (
+              <Row
+                className={cx("group/event relative", hidesHeader && "first:border-t-0")}
+                data-event={event.id}
+                key={event.id}
+                selected={isSelected || event.id === openedId}
               >
-                {event.type}
-              </button>
-              <p className="truncate text-ui text-muted-foreground">
-                <span className="sm:hidden">
-                  <Time iso={event.receivedAt} />
-                  {" from "}
-                </span>
-                {event.source}
-              </p>
-            </Td>
-            <Td className="hidden text-ui text-muted-foreground sm:table-cell">
-              <Time iso={event.receivedAt} />
-            </Td>
-            <Td className="hidden text-ui text-muted-foreground tabular-nums md:table-cell">{describeProgress(event)}</Td>
-            <Td>
-              <StatusBadge status={getMostUrgentStatus(event.deliveries)} />
-            </Td>
-          </Row>
-        ))}
-      </tbody>
-    </Table>
+                {selection && (
+                  <Td
+                    className={cx(
+                      "relative z-1 pr-0 pl-4 transition-opacity duration-150 sm:pl-5",
+                      selectedHere === 0 && "pointer-fine:opacity-40 pointer-fine:group-hover/event:opacity-100 focus-within:opacity-100!",
+                    )}
+                  >
+                    <Checkbox
+                      checked={isSelected}
+                      hideLabel
+                      label={`Select ${event.summary ?? event.type} from ${event.source}`}
+                      onChange={(selected) => toggle([event.id], selected)}
+                    />
+                  </Td>
+                )}
+                <Td className={cx(!selection && "pl-4 sm:pl-5")}>
+                  <div className="flex items-center gap-2.5">
+                    {event.kind && (
+                      <span className="shrink-0 text-muted-foreground" title={event.source}>
+                        <SourceGlyph className="size-3.5" kind={event.kind} />
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <Link
+                        aria-current={event.id === openedId || undefined}
+                        className={cx(
+                          "block truncate text-ui font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-foreground",
+                          !event.summary && "font-mono",
+                        )}
+                        href={getHref(event)}
+                        onClick={(click) => {
+                          if (!onOpen || click.metaKey || click.ctrlKey || click.shiftKey) return;
+                          click.preventDefault();
+                          onOpen(event);
+                        }}
+                        prefetch={false}
+                        title={event.summary ?? event.type}
+                      >
+                        {event.summary ?? event.type}
+                      </Link>
+                      <p className="flex gap-2 text-xs/5 text-muted-foreground @3xl:hidden">
+                        <span className="truncate font-mono">{event.type}</span>
+                        <span className="@xl:hidden">
+                          <Time iso={event.receivedAt} isShort withDate="if-not-today" />
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                </Td>
+                <Td className="hidden truncate font-mono text-xs text-muted-foreground @3xl:table-cell">{event.type}</Td>
+                <Td>
+                  <RouteStatus deliveries={event.deliveries} />
+                </Td>
+                <Td className="hidden pr-5 text-right text-ui text-muted-foreground @xl:table-cell">
+                  <Time iso={event.receivedAt} withDate="if-not-today" />
+                </Td>
+              </Row>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }

@@ -36,7 +36,7 @@ function Stop({ title, isFirst = false, children }: { title: string; isFirst?: b
   );
 }
 
-function describeDelivery(delivery: Delivery): ReactNode {
+export function describeDelivery(delivery: Delivery): ReactNode {
   const last = delivery.attempts.at(-1);
   if (!last) return "Not tried yet";
   const tries = formatCount(delivery.attempts.length, "try", "tries");
