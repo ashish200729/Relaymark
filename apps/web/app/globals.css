@@ -4,6 +4,9 @@
 /* For the few things that change shape, not just colour, with the page's theme. */
 @custom-variant dark (&:where([data-theme="dark"] *));
 
+/* The docked sidebar, while it is a narrow strip of icons. lib/sidebar.ts sets it. */
+@custom-variant closed (&:where([data-sidebar="closed"] [data-docked], [data-sidebar="closed"] [data-docked] *));
+
 /* Each colour is light-dark(light, dark). It follows the nearest data-theme
    attribute, which lib/theme.ts keeps on <html>, or else the system setting. The interface itself stays neutral: only
    "attention" (needs you) and "waiting" (retrying) carry colour.
@@ -122,6 +125,10 @@
   /* The same, for Safari before 18.2. */
   ::-webkit-scrollbar {
     display: none;
+  }
+
+  :root {
+    --sidebar-width: 15rem;
   }
 
   body {

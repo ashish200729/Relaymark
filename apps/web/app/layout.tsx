@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ToastProvider } from "@/components/ui/toast";
 import { fontVariables } from "@/lib/fonts";
+import { sidebarScript } from "@/lib/sidebar";
 import { themeScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -17,11 +18,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${fontVariables} h-full antialiased`}
       data-scroll-behavior="smooth"
-      // The script below sets data-theme before React starts.
+      // The script below sets the theme and the sidebar before React starts.
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: `${themeScript};${sidebarScript}` }} />
       </head>
       <body className="flex min-h-full flex-col">
         <ToastProvider>{children}</ToastProvider>

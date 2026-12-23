@@ -14,6 +14,8 @@ const securityHeaders = {
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Its badge covers part of the dashboard. Errors still show without it.
+  devIndicators: false,
   headers: () => [
     { source: "/:path*", headers: Object.entries(securityHeaders).map(([key, value]) => ({ key, value })) },
   ],
