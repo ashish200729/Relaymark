@@ -7,13 +7,15 @@ import { Tooltip } from "./tooltip";
 const sizes = {
   sm: "h-7 rounded-lg px-2.5 text-ui",
   md: "h-9 rounded-control px-3.5 text-sm",
+  // As tall as an Input on every screen, for the buttons of a form.
+  field: "h-10 rounded-control px-4 text-sm sm:h-9",
+  // For one action on a page with large text, such as the home page.
   lg: "h-11 rounded-xl px-5 text-base",
 };
 
 // The gap around the well is the same on three sides, and its corners follow
 // the button's: inner radius = outer radius - gap.
-const wells = {
-  sm: undefined,
+const wells: Partial<Record<ButtonSize, { button: string; well: string }>> = {
   md: { button: "gap-2 pl-1.25", well: "size-6.5 rounded-[5px]" },
   lg: { button: "gap-2.5 pl-1.5", well: "size-8 rounded-md" },
 };
@@ -128,15 +130,19 @@ export function Button({
   );
 }
 
-interface ButtonLinkProps extends ComponentProps<typeof Link> {
+interface ButtonLinkProps extends Omit<ComponentProps<typeof Link>, "href"> {
+  href: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
+  // Loads the page from the server, without anything the router remembers.
+  fullLoad?: boolean;
 }
 
 // Looks like a button, but goes to another page.
-export function ButtonLink({ variant = "secondary", size = "md", className, ...props }: ButtonLinkProps) {
+export function ButtonLink({ variant = "secondary", size = "md", fullLoad = false, className, ...props }: ButtonLinkProps) {
+  const Anchor = fullLoad ? "a" : Link;
   return (
-    <Link
+    <Anchor
       {...props}
       className={cx("button touch-target", sizes[size], className)}
       data-state="idle"
@@ -149,7 +155,7 @@ interface IconButtonProps extends Omit<ComponentProps<"button">, "children"> {
   icon: IconName;
   label: string;
   variant?: ButtonVariant;
-  size?: ButtonSize;
+  size?: keyof typeof squareSizes;
 }
 
 export function IconButton({ icon, label, variant = "ghost", size = "md", className, ...props }: IconButtonProps) {

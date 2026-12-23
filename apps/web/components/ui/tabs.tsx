@@ -7,15 +7,18 @@ import { useSlidingIndicator } from "@/lib/use-sliding-indicator";
 
 interface TabsProps<Value extends string> {
   label: string;
-  tabs: readonly { value: Value; label: string; count?: number }[];
+  // Set it to reach a tab from outside, as `${id}-${value}`.
+  id?: string;
+  tabs: readonly { value: Value; label: string; count?: number; mark?: ReactNode }[];
   value: Value;
   onChange: (value: Value) => void;
   // The content of the selected tab.
   children: ReactNode;
 }
 
-export function Tabs<Value extends string>({ label, tabs, value, onChange, children }: TabsProps<Value>) {
-  const id = useId();
+export function Tabs<Value extends string>({ label, id: givenId, tabs, value, onChange, children }: TabsProps<Value>) {
+  const ownId = useId();
+  const id = givenId ?? ownId;
   const list = useSlidingIndicator<HTMLDivElement>(value);
 
   function handleKeyDown(event: KeyboardEvent) {
@@ -61,7 +64,8 @@ export function Tabs<Value extends string>({ label, tabs, value, onChange, child
               tabIndex={selected ? 0 : -1}
               type="button"
             >
-              {tab.label}
+              <span className="max-w-32 truncate">{tab.label}</span>
+              {tab.mark}
               {tab.count !== undefined && (
                 <span className="text-ui font-normal text-muted-foreground tabular-nums">
                   {formatNumber(tab.count)}

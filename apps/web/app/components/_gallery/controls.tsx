@@ -55,6 +55,7 @@ function Buttons() {
             Add app
           </Button>
           <Button icon="plus">Add app</Button>
+          <Button size="field">Add app</Button>
           <Button icon="plus" size="lg">
             Add app
           </Button>
