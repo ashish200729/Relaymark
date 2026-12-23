@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: relaymark
+          POSTGRES_PASSWORD: relaymark
+          POSTGRES_DB: relaymark
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U relaymark"
+          --health-interval 2s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgres://relaymark:relaymark@localhost:5433/relaymark
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm --filter @relaymark/web build
