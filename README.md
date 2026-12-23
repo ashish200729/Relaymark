@@ -43,6 +43,6 @@ Make a secret with `openssl rand -base64 32`.
 
 ## Known problems
 
-- Relaymark does not receive or deliver webhooks yet. The addresses shown during setup are not live, and checking a source there uses a sample, which the page says.
+- Relaymark does not receive or deliver webhooks yet. The events on the dashboard are samples, and the pages say so. Resending them and the playground run only in the browser, and a reload starts them again. The addresses shown during setup are not live, and checking a source there uses a sample, which the page says.
 - Relaymark cannot send email yet, so nobody can reset a forgotten password, and sign-up does not check that an email is real.
 - For the same reason, the sign-up page says when an email already has an account.

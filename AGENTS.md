@@ -44,9 +44,10 @@ Add a folder or package only when code needs it.
 - Instrument Sans for text. Geist Mono only for event names, IDs and raw data.
 - Text needs at least 4.5:1 contrast in both themes.
 - Movement answers a touch or explains a change; nothing moves for decoration. Use `ease-spring` for things that travel and `ease-out` for things that appear. It must still work with reduced motion on.
+- Scrollbars are hidden everywhere by one rule in `globals.css`. A small box that scrolls inside a page, such as raw data, gets `scroll-fade` (`scroll-fade-x` for a row), so people can see there is more.
 - A button in a form is `size="field"`, as tall as the inputs around it. `lg` is only for pages with large text, such as the home page.
 - A button's `state` goes idle, busy, done. Show "done" only after the server confirms. The travelling dot is our only loading mark.
-- `components/ui` knows nothing about webhooks. `components/events` does. `components/auth` is signing in, `components/setup` is setting up a project, and `components/landing` is the home page.
+- `components/ui` knows nothing about webhooks. `components/events` does. `components/auth` is signing in, `components/setup` is setting up a project, `components/dashboard` is the signed-in app, and `components/landing` is the home page.
 - The home page claims only what the product does, and its samples say they are samples. Its paintings are public domain, and the footer credits them.
 
 ## Signing in
@@ -58,7 +59,7 @@ Add a folder or package only when code needs it.
 
 ## Setting up a project
 
-- After signing up, someone creates a project, picks its sources, connects them and adds an app. An app is where events go; do not call it a destination.
+- After signing up, someone creates a project, picks its sources, connects them and adds an app. Setup asks for an "app", because at that point it is the one thing someone is connecting. The dashboard calls it a destination, because there can be several.
 - `packages/shared/src/setup.ts` holds the rules both sides use: what each field accepts, the current step and which pages are open at it. The step is worked out from what is saved. Never store it.
 - `proxy.ts` sends people to the right step before a page is drawn. The API refuses anything done out of order.
 - Every change returns the whole setup, and `SetupProvider` keeps that answer apart from what is typed but not saved.
@@ -66,6 +67,17 @@ Add a folder or package only when code needs it.
 - Each setup page fits a laptop window without scrolling, with every source chosen. Check at 1280 by 720.
 - Checking a source uses a sample from `apps/api/src/demo/sample-check.ts` until receiving is built.
 - Saving the app is the last step, and opens the dashboard. Moving between setup and the dashboard is always a full page load, because the router remembers old answers.
+
+## Dashboard
+
+- The dashboard layout holds the sidebar, and every page under it uses `DashboardPage` for its top bar. A new section also goes in `components/dashboard/sections.ts`, which the sidebar and the search both read.
+- `lib/sidebar.ts` owns whether the sidebar is open and how wide it is. Both are set on `<html>` before the first paint, like the theme. Use the `closed:` variant for what changes when it is a strip of icons, and never move an icon.
+- What scrolls in the dashboard is a `ScrollArea`, not the page itself, so Page Down, Space and the arrows reach it.
+- The order of the sections and of the sources is kept in cookies, so the server draws them in that order.
+- Pages read everything from `useWorkspace()`. The project, sources and app are real. The events are samples from `components/dashboard/sample-events.ts`, and `workspace/simulation.ts` sends and resends them in the browser. The top bar says "Sample data". When receiving is built, only the workspace should have to change.
+- A page opens with one plain sentence (`Intro`) that says what matters. An event is named in human words first ("Maya paid $84.00"), and by its type second.
+- `RouteMark` draws an event's status: one line with a branch for each destination, and how a branch ends is how that delivery ended.
+- The event list keeps its filters and the opened event in the address, so a link shows someone else the same thing.
 
 ## Errors
 

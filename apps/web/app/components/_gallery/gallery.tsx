@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Segmented } from "@/components/ui/segmented";
 import { Controls } from "./controls";
 import { Data } from "./data";
+import { Dashboard } from "./dashboard";
 import { Events } from "./events";
 import { Foundations } from "./foundations";
 import { Overlays } from "./overlays";
@@ -22,6 +23,7 @@ const sections = [
   ["overlays", "Pop-ups"],
   ["data", "Status and feedback"],
   ["events", "Events"],
+  ["dashboard", "Dashboard"],
 ];
 
 export function Gallery() {
@@ -62,7 +64,10 @@ export function Gallery() {
         <Controls />
         <Overlays />
         <Data />
-        <Events />
+        <Suspense>
+          <Events />
+          <Dashboard />
+        </Suspense>
       </main>
     </div>
   );
