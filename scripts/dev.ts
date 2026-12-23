@@ -1,8 +1,10 @@
 // Starts everything for local development: Postgres, migrations, then the
 // web app, API and worker together. Ctrl+C stops the apps; Postgres stays up.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseEnv } from "node:util";
 
 const root = join(import.meta.dirname, "..");
 process.chdir(root);
@@ -14,9 +16,12 @@ function run(command: string, args: string[]): void {
   if (status !== 0) process.exit(status ?? 1);
 }
 
-if (!existsSync(".env.local")) {
-  copyFileSync(".env.example", ".env.local");
-  console.log("Created .env.local from .env.example.");
+const local = existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : {};
+for (const [name, value] of Object.entries(parseEnv(readFileSync(".env.example", "utf8")))) {
+  if (name in local) continue;
+  // Starts a new line first, because the file may not end with one.
+  appendFileSync(".env.local", `\n${name}=${value || randomBytes(32).toString("base64url")}`);
+  console.log(`Added ${name} to .env.local.`);
 }
 
 if (!succeeds("docker", ["info"])) {

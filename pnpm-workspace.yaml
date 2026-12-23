@@ -13,3 +13,13 @@ allowBuilds:
   esbuild: false
   sharp: false
   unrs-resolver: false
+
+# Better Auth supports many frameworks through optional peers. Because the web
+# app uses some of them, pnpm would also install them for the API, and add a
+# second copy of drizzle-orm. The API uses none of these.
+overrides:
+  "better-auth>drizzle-kit": "-"
+  "better-auth>next": "-"
+  "better-auth>react": "-"
+  "better-auth>react-dom": "-"
+  "drizzle-orm>kysely": "-"
