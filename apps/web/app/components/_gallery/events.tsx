@@ -6,6 +6,7 @@ import { DeliveryPath } from "@/components/events/delivery-path";
 import { EventTable } from "@/components/events/event-table";
 import { PayloadViewer } from "@/components/events/payload-viewer";
 import { RecoveryBar } from "@/components/events/recovery-bar";
+import { RouteMap } from "@/components/events/route-map";
 import { getMostUrgentStatus, type DeliveryStatus, type WebhookEvent } from "@/components/events/types";
 import { Button } from "@/components/ui/button";
 import { SidePanel } from "@/components/ui/dialog";
@@ -161,6 +162,25 @@ export function Events() {
         note="One event, three apps, three outcomes. Choose an app to see its tries. A solid line arrived, a dashed one is still trying, and a stopped one never got there."
       >
         <DeliveryPath event={paymentEvent} onSelect={(delivery) => setSelectedId(delivery.id)} selectedId={selectedId} />
+      </Example>
+      <Example title="Route map" note="Where events come from and go to. A line is dotted until something has come that way.">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="rounded-2xl border bg-card p-6">
+            <RouteMap projectName="" sources={[]} />
+          </div>
+          <div className="rounded-2xl border bg-card p-6">
+            <RouteMap
+              app={{ name: "A shop app with a very long name that does not fit", isReady: true }}
+              projectName="Juniper Goods"
+              sources={[
+                { kind: "stripe", isConnected: true },
+                { kind: "shopify", isConnected: false },
+                { kind: "github", isConnected: true },
+                { kind: "custom", isConnected: false },
+              ]}
+            />
+          </div>
+        </div>
       </Example>
       <div className="grid gap-10 lg:grid-cols-2">
         <Example title={`Tries for ${selected?.app ?? ""}`}>
