@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef } from "react";
 
 // Keeps one shared marker under the selected option, so it slides between
 // options instead of jumping. Options mark themselves with data-selected, and
-// the marker reads --indicator-x and --indicator-width.
+// the marker reads --indicator-x, --indicator-y, --indicator-width and
+// --indicator-height.
 export function useSlidingIndicator<Track extends HTMLElement>(value: string) {
   const track = useRef<Track>(null);
 
@@ -12,8 +13,11 @@ export function useSlidingIndicator<Track extends HTMLElement>(value: string) {
     if (!element || !selected) return;
 
     function measure() {
-      element?.style.setProperty("--indicator-x", `${selected?.offsetLeft}px`);
-      element?.style.setProperty("--indicator-width", `${selected?.offsetWidth}px`);
+      if (!element || !selected) return;
+      element.style.setProperty("--indicator-x", `${selected.offsetLeft}px`);
+      element.style.setProperty("--indicator-y", `${selected.offsetTop}px`);
+      element.style.setProperty("--indicator-width", `${selected.offsetWidth}px`);
+      element.style.setProperty("--indicator-height", `${selected.offsetHeight}px`);
     }
 
     measure();

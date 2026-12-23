@@ -2,27 +2,39 @@
 
 import { useSyncExternalStore } from "react";
 
-const time = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" } as const;
-const dateAndTime = { day: "numeric", month: "short", ...time } as const;
+const clock = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+const exact = { ...clock, second: "2-digit" } as const;
+const day = { day: "numeric", month: "short" } as const;
 
 const subscribeToNothing = () => () => {};
 
 interface TimeProps {
   iso: string;
-  withDate?: boolean;
+  // Adds the day, or adds it only when that is not today.
+  withDate?: boolean | "if-not-today";
+  // Leaves out the seconds.
+  isShort?: boolean;
+}
+
+function format({ iso, withDate = false, isShort = false }: TimeProps, timeZone?: string): string {
+  const date = new Date(iso);
+  const getDay = (of: Date) => of.toLocaleDateString("en-GB", { ...day, timeZone });
+  const needsDay = withDate === "if-not-today" ? getDay(date) !== getDay(new Date()) : withDate;
+  const time = date.toLocaleTimeString("en-GB", { ...(isShort || (needsDay && withDate !== true) ? clock : exact), timeZone });
+  // Joined here: browsers disagree on what goes between a day and a time.
+  return needsDay ? `${getDay(date)}, ${time}` : time;
 }
 
 // The server does not know the reader's time zone, so it renders UTC and the
 // browser switches to local time.
-export function Time({ iso, withDate = false }: TimeProps) {
-  const options = withDate ? dateAndTime : time;
+export function Time(props: TimeProps) {
   const text = useSyncExternalStore(
     subscribeToNothing,
-    () => new Date(iso).toLocaleString("en-GB", options),
-    () => new Date(iso).toLocaleString("en-GB", { ...options, timeZone: "UTC" }),
+    () => format(props),
+    () => format(props, "UTC"),
   );
   return (
-    <time className="whitespace-nowrap tabular-nums" dateTime={iso} title={iso}>
+    <time className="whitespace-nowrap tabular-nums" dateTime={props.iso} title={props.iso}>
       {text}
     </time>
   );

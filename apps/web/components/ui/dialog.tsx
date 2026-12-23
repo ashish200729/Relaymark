@@ -27,6 +27,16 @@ const shapes = {
   side: "inset-y-0 right-0 left-auto h-dvh max-h-none w-full max-w-none translate-x-full duration-300 ease-drawer sm:max-w-lg open:translate-x-0 starting:open:translate-x-full",
 };
 
+// Opens and closes the browser's own dialog to match `open`.
+export function useModal(open: boolean) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (open && !dialog.current?.open) dialog.current?.showModal();
+    if (!open && dialog.current?.open) dialog.current.close();
+  }, [open]);
+  return dialog;
+}
+
 function Modal({
   open,
   onClose,
@@ -36,14 +46,9 @@ function Modal({
   footer,
   shape,
 }: DialogProps & { shape: keyof typeof shapes }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useModal(open);
   const titleId = useId();
   const descriptionId = useId();
-
-  useEffect(() => {
-    if (open && !dialog.current?.open) dialog.current?.showModal();
-    if (!open && dialog.current?.open) dialog.current.close();
-  }, [open]);
 
   // The close button comes last in the markup so that opening the dialog
   // focuses its content first.
@@ -92,3 +97,30 @@ function Modal({
 
 export const Dialog = (props: DialogProps) => <Modal {...props} shape="center" />;
 export const SidePanel = (props: DialogProps) => <Modal {...props} shape="side" />;
+
+interface DrawerProps {
+  open: boolean;
+  onClose: () => void;
+  label: string;
+  children: ReactNode;
+}
+
+// Navigation for narrow screens. It slides in from the left.
+export function Drawer({ open, onClose, label, children }: DrawerProps) {
+  const dialog = useModal(open);
+  return (
+    <dialog
+      aria-label={label}
+      className={cx(
+        surface,
+        motion,
+        "inset-y-0 right-auto left-0 h-dvh max-h-none w-72 max-w-[85vw] -translate-x-full bg-background! duration-300 ease-drawer open:translate-x-0 starting:open:-translate-x-full",
+      )}
+      onClick={(event) => event.target === event.currentTarget && onClose()}
+      onClose={onClose}
+      ref={dialog}
+    >
+      {children}
+    </dialog>
+  );
+}

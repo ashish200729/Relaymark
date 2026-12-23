@@ -8,12 +8,16 @@ const EDGE = 8;
 
 interface TooltipProps {
   text: string;
+  // "right" suits a narrow strip of icons.
+  side?: "top" | "right";
+  disabled?: boolean;
+  className?: string;
   children: ReactNode;
 }
 
 // Shows the name of an icon-only control. Screen readers get that name from the
 // control's own label, so the bubble is hidden from them.
-export function Tooltip({ text, children }: TooltipProps) {
+export function Tooltip({ text, side = "top", disabled = false, className = "inline-flex", children }: TooltipProps) {
   const anchor = useRef<HTMLSpanElement>(null);
   const bubble = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -21,10 +25,15 @@ export function Tooltip({ text, children }: TooltipProps) {
   useEffect(() => () => clearTimeout(timer.current), []);
 
   function show() {
-    if (!anchor.current || !bubble.current) return;
+    if (disabled || !anchor.current || !bubble.current) return;
     bubble.current.showPopover();
     const target = anchor.current.getBoundingClientRect();
     const { width, height } = bubble.current.getBoundingClientRect();
+    if (side === "right") {
+      bubble.current.style.left = `${target.right + GAP}px`;
+      bubble.current.style.top = `${target.top + (target.height - height) / 2}px`;
+      return;
+    }
     const centered = target.left + target.width / 2 - width / 2;
     const left = Math.min(Math.max(centered, EDGE), window.innerWidth - width - EDGE);
     const above = target.top - height - GAP;
@@ -39,7 +48,7 @@ export function Tooltip({ text, children }: TooltipProps) {
 
   return (
     <span
-      className="inline-flex"
+      className={className}
       onBlur={hide}
       onFocus={(event) => event.target.matches(":focus-visible") && show()}
       onKeyDown={(event: KeyboardEvent) => event.key === "Escape" && hide()}

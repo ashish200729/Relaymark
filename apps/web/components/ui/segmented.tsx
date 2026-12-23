@@ -8,16 +8,18 @@ interface SegmentedProps<Value extends string> {
   options: readonly { value: Value; label: string }[];
   value: Value;
   onChange: (value: Value) => void;
+  // As wide as the space it is in.
+  isWide?: boolean;
 }
 
-export function Segmented<Value extends string>({ label, options, value, onChange }: SegmentedProps<Value>) {
+export function Segmented<Value extends string>({ label, options, value, onChange, isWide = false }: SegmentedProps<Value>) {
   const name = useId();
   const index = options.findIndex((option) => option.value === value);
 
   return (
     <div
       aria-label={label}
-      className="relative inline-grid auto-cols-fr grid-flow-col rounded-control bg-muted p-0.5"
+      className={cx("relative auto-cols-fr grid-flow-col rounded-control bg-muted p-0.5", isWide ? "grid" : "inline-grid")}
       role="radiogroup"
     >
       <span

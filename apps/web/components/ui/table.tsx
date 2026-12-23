@@ -16,7 +16,7 @@ export function Th({ className, ...props }: ComponentProps<"th">) {
     <th
       scope="col"
       {...props}
-      className={cx("h-10 px-3 text-left text-ui font-medium text-muted-foreground", className)}
+      className={cx("h-9 px-3 text-left text-xs font-medium text-muted-foreground", className)}
     />
   );
 }
@@ -31,5 +31,5 @@ export function Row({ selected = false, className, ...props }: ComponentProps<"t
 }
 
 export function Td({ className, ...props }: ComponentProps<"td">) {
-  return <td {...props} className={cx("px-3 py-2.5 align-middle", className)} />;
+  return <td {...props} className={cx("h-11 px-3 py-1.5 align-middle", className)} />;
 }
