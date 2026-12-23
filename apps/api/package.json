@@ -1,0 +1,19 @@
+{
+  "name": "@relaymark/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file=../../.env.local --watch src/index.ts",
+    "start": "node src/index.ts",
+    "test": "node --env-file-if-exists=../../.env.local --test \"tests/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@relaymark/db": "workspace:*",
+    "@relaymark/shared": "workspace:*",
+    "fastify": "^5.12.10",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "drizzle-orm": "catalog:"
+  }
+}
