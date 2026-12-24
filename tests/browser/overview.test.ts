@@ -95,10 +95,9 @@ test("what Relaymark gave up on comes first, and leads to where it can be fixed"
   await bell(page).click();
   await expect(list(page)).toContainText("Relaymark gave up on deliveries to Test app");
   await expect(list(page)).toContainText("1 delivery needs you.");
-  // The close button is first, then the newest message.
   await expect(list(page)).toBeFocused();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  // Not with Tab, because Safari skips links unless someone asks for them.
+  await list(page).getByRole("link", { name: /gave up/ }).focus();
   await page.keyboard.press("Enter");
   await page.waitForURL("**/dashboard/incidents/*");
   await expect(list(page)).toBeHidden();
