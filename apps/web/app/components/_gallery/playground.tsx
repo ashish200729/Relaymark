@@ -47,7 +47,7 @@ export function Playground() {
             ))}
           </ul>
         </Example>
-        <Example title="What to send">
+        <Example title="Composer" note="JSON is checked before it is sent.">
           <div className="max-w-84">
             <Composer isBusy={runningId !== undefined} isRunning={runningId === "own"} onRun={run} source={undefined} />
           </div>
