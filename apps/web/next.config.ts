@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { MAX_EVENT_BYTES } from "@relaymark/shared";
 import type { NextConfig } from "next";
 
 // The apps share one file of settings, at the project root. Hosts set their own.
@@ -21,6 +22,9 @@ const nextConfig: NextConfig = {
   ],
   cacheComponents: true,
   partialPrefetching: true,
+  // Next.js quietly cuts off a body that is longer than this. A little more than
+  // the API takes, so the API sees that it is too long and says so.
+  experimental: { proxyClientMaxBodySize: MAX_EVENT_BYTES + 64 * 1024 },
   images: { formats: ["image/avif", "image/webp"] },
   turbopack: {
     rules: {

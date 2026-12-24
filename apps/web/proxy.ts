@@ -2,7 +2,7 @@ import { CLIENT_IP_HEADER, openPages, type SetupStep } from "@relaymark/shared";
 import { NextResponse, type NextRequest } from "next/server";
 import { fetchUser, getApiUrl, getWebSecretHeader } from "@/lib/api";
 
-export const config = { matcher: ["/api/:path*", "/dashboard/:path*", "/setup/:path*", "/sign-in", "/sign-up"] };
+export const config = { matcher: ["/api/:path*", "/in/:path*", "/dashboard/:path*", "/setup/:path*", "/sign-in", "/sign-up"] };
 
 // The browser only ever talks to this site, so the session cookie belongs to it
 // and no other site needs to be allowed in.
@@ -24,7 +24,8 @@ function isOpen(pathname: string, step: SetupStep): boolean {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (pathname.startsWith("/api/")) return passToApi(request);
+  // Services send events to /in/, and the API checks who they are.
+  if (pathname.startsWith("/api/") || pathname.startsWith("/in/")) return passToApi(request);
 
   const user = await fetchUser(request.headers.get("cookie")).catch(() => undefined);
   // If the API is down, the page itself shows what is wrong.
