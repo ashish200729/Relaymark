@@ -139,7 +139,7 @@ function RecoveryLine({ progress, acceptedAt, waiting, needsYou }: Pick<Incident
 
 function Figure({ label, value, className }: { label: string; value: number; className?: string }) {
   return (
-    <div className="border-t px-4 py-4 first:col-span-2 first:border-t-0 even:border-r sm:px-6 md:border-t-0 md:border-r md:first:col-span-1 md:last:border-r-0">
+    <div className="flex flex-col justify-between border-t px-4 py-4 first:col-span-2 first:border-t-0 even:border-r sm:px-6 md:border-t-0 md:border-r md:first:col-span-1 md:last:border-r-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className={cx("mt-1 text-2xl font-medium tracking-[-0.02em] tabular-nums", value > 0 && className)}>{formatNumber(value)}</dd>
     </div>
