@@ -40,7 +40,7 @@ function explain(error: NodeJS.ErrnoException): string {
 }
 
 interface SendOptions {
-  // Only the tests, which send to this computer, allow anything else.
+  // Only our own test app and the tests, which send to this computer, allow anything else.
   isAllowed?: IsAllowed;
   timeoutMs?: number;
 }
@@ -61,7 +61,7 @@ export function createSendEvent({ isAllowed = isPublicAddress, timeoutMs = TIMEO
         const refusal = refusePrivateNumber(url, isAllowed);
         if (refusal) return fail(refusal);
 
-        // Saved addresses always start with https. Only the tests send to http.
+        // Saved addresses always start with https. Only our test app and the tests use http.
         const request = url.startsWith("https:") ? requestHttps : requestHttp;
         const sending = request(url, {
           method: "POST",

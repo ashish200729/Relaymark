@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { schema } from "@relaymark/db";
 import { createTestDatabase } from "@relaymark/db/testing";
-import { createSendEvent } from "@relaymark/sending";
+import { createSendEvent, createSendToTestApp } from "@relaymark/sending";
 import { eq, sql } from "drizzle-orm";
 import { pino } from "pino";
 import { runWorker } from "../src/worker.ts";
@@ -11,6 +11,7 @@ import { accept, createShop, ignore, refuse, SECRETS_KEY, skipWait, startApp, un
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let working: Promise<void>;
+let apiUrl = "";
 const shutdown = new AbortController();
 
 before(async () => {
@@ -19,6 +20,7 @@ before(async () => {
     databaseUrl: database.url,
     secretsKey: SECRETS_KEY,
     sendEvent: createSendEvent({ isAllowed: (address) => address === "127.0.0.1", timeoutMs: 1_000 }),
+    sendToTestApp: createSendToTestApp(() => apiUrl),
     log: pino({ level: "silent" }),
     signal: shutdown.signal,
   });
@@ -119,6 +121,18 @@ describe("delivering", { concurrency: true }, () => {
     });
     assert.equal(attempt?.responseStatus, null);
     assert.ok((attempt?.durationMs ?? 0) >= 950, String(attempt?.durationMs));
+  });
+
+  test("our own test app, which has no address, gets a real request like any other", async (context) => {
+    const api = await startApp(context);
+    apiUrl = api.url;
+    const shop = await createShop(context, database.db, [null]);
+    const eventId = await shop.receive();
+    const { id } = await inState(shop, eventId, "delivered");
+    const [arrived] = api.arrived;
+    assert.equal(arrived?.path, `/test-app/${shop.apps[0]?.id}`);
+    assert.equal(arrived.headers["relaymark-delivery-id"], id);
+    assert.equal(String(arrived.body), '{ "type": "charge.succeeded" }\r\n');
   });
 
   test("an attempt is saved before the answer comes", async (context) => {

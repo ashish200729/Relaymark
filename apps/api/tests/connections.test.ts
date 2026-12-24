@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { createTestDatabase } from "@relaymark/db/testing";
 import type { Sent } from "@relaymark/sending";
-import { MAX_DESTINATIONS, type Added, type TestResult } from "@relaymark/shared";
+import { MAX_DESTINATIONS, type Added, type TestAppBehaviour, type TestResult } from "@relaymark/shared";
 import { buildTestApp } from "./build-test-app.ts";
 import { assertRefused, createPerson } from "./person.ts";
 
@@ -107,20 +107,33 @@ test("a test that ends after the address changed is not kept", async () => {
   assert.equal((await person.readConnections()).destinations[0]?.lastTest, null);
 });
 
-test("the test app answers the way it was told to, without sending anything", async () => {
+test("the test app really answers the way it was told to, and never through an address someone typed", async () => {
   const { person } = await newOwner();
+  // A test goes out over the network and comes back in, so the API has to listen.
+  await app.listen({ host: "127.0.0.1", port: 0 });
   sentTo = [];
   const { id } = await person.change<Added>("POST", "destinations", { name: "Test app", url: null, sourceIds: [] });
-  const run = async () => (await person.change<TestResult>("POST", `destinations/${id}/test`)).result;
+  async function run(behaviour: TestAppBehaviour) {
+    await person.change("PATCH", `destinations/${id}`, { behaviour });
+    return person.change<TestResult>("POST", `destinations/${id}/test`);
+  }
 
-  assert.equal((await run()).kind, "response");
-  await person.change("PATCH", `destinations/${id}`, { behaviour: "fails" });
-  assert.deepEqual(await run(), { kind: "response", status: 500, body: '{"error":"This test app is set to fail."}' });
-  await person.change("PATCH", `destinations/${id}`, { behaviour: "offline" });
-  assert.equal((await run()).kind, "no-response");
+  assert.deepEqual((await run("works")).result, { kind: "response", status: 200, body: '{"received":true}' });
+  assert.deepEqual((await run("fails")).result, { kind: "response", status: 500, body: '{"error":"This test app is set to fail."}' });
+  assert.deepEqual((await run("offline")).result, { kind: "no-response", reason: "It closed the connection without answering" });
+  const slow = await run("slow");
+  assert.deepEqual(slow.result, { kind: "no-response", reason: "No answer within 10 seconds" });
+  assert.ok(slow.durationMs >= 10_000 && slow.durationMs < 12_000, String(slow.durationMs));
   assert.deepEqual(sentTo, []);
 
   await assertRefused(person.request("PATCH", `destinations/${id}`, { url: "https://shop.example.com" }), 400);
+});
+
+test("only a test app answers at the address of one", async () => {
+  const { shop } = await newOwner();
+  for (const id of [shop.id, randomUUID()]) {
+    assert.equal((await app.inject({ method: "POST", url: `/test-app/${id}`, body: {} })).statusCode, 404);
+  }
 });
 
 test("deleting everything leaves someone on the dashboard, not back in setup", async () => {

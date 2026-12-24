@@ -7,7 +7,7 @@ import {
   recordHeartbeat,
   requeueStranded,
 } from "@relaymark/db";
-import { createSecretBox, type SendEvent } from "@relaymark/sending";
+import { createSecretBox, type SendEvent, type SendToTestApp } from "@relaymark/sending";
 import type { Logger } from "pino";
 import { createDeliver } from "./deliver.ts";
 import { repeat } from "./lib/repeat.ts";
@@ -22,13 +22,14 @@ export interface WorkerOptions {
   databaseUrl: string;
   secretsKey: string;
   sendEvent: SendEvent;
+  sendToTestApp: SendToTestApp;
   log: Logger;
   signal: AbortSignal;
 }
 
 // Delivers events until the signal aborts. Then it lets the current requests
 // finish. A database that is down only makes it wait.
-export async function runWorker({ databaseUrl, secretsKey, sendEvent, log, signal }: WorkerOptions): Promise<void> {
+export async function runWorker({ databaseUrl, secretsKey, sendEvent, sendToTestApp, log, signal }: WorkerOptions): Promise<void> {
   const database = createDatabase({
     url: databaseUrl,
     onConnectionError: (error) => log.error(error, "database connection dropped"),
@@ -36,7 +37,7 @@ export async function runWorker({ databaseUrl, secretsKey, sendEvent, log, signa
   const { db } = database;
   const report = (what: string) => (error: unknown) => log.error(error, `${what} failed`);
   const queue = createQueue(db, report("queue"));
-  const deliver = createDeliver({ db, queue, secretBox: createSecretBox(secretsKey), sendEvent, log });
+  const deliver = createDeliver({ db, queue, secretBox: createSecretBox(secretsKey), sendEvent, sendToTestApp, log });
   const every = (what: string, intervalMs: number, job: () => Promise<void>) =>
     repeat(job, { intervalMs, signal, onError: report(what) });
 

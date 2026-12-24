@@ -1,4 +1,4 @@
-import { createSendEvent } from "@relaymark/sending";
+import { createSendEvent, createSendToTestApp } from "@relaymark/sending";
 import { describeError } from "@relaymark/shared";
 import { pino } from "pino";
 import { loadEnv } from "./lib/env.ts";
@@ -27,6 +27,7 @@ await runWorker({
   databaseUrl: env.DATABASE_URL,
   secretsKey: env.SECRETS_KEY,
   sendEvent: createSendEvent(),
+  sendToTestApp: createSendToTestApp(() => env.API_URL),
   log,
   signal: shutdown.signal,
 });

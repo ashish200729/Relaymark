@@ -1,6 +1,7 @@
+import type { AddressInfo } from "node:net";
 import { createQueue } from "@relaymark/db";
-import { createSecretBox, type SendEvent } from "@relaymark/sending";
-import { describeError } from "@relaymark/shared";
+import { createSecretBox, createSendToTestApp, type SendEvent } from "@relaymark/sending";
+import { describeError, type Received } from "@relaymark/shared";
 import Fastify from "fastify";
 import { handleErrors } from "./plugins/errors.ts";
 import { authRoutes } from "./routes/auth.ts";
@@ -13,12 +14,13 @@ import { playgroundRoutes } from "./routes/playground.ts";
 import { receivingRoutes } from "./routes/receiving.ts";
 import { replayRoutes } from "./routes/replays.ts";
 import { setupRoutes } from "./routes/setup.ts";
+import { testAppRoutes } from "./routes/test-app.ts";
 import { createAuth, type AuthOptions } from "./services/auth.ts";
 import { createConnectionsService } from "./services/connections.ts";
 import { createEventsService } from "./services/events.ts";
 import { createIncidentsService } from "./services/incidents.ts";
 import { createNotificationsService } from "./services/notifications.ts";
-import { createPlaygroundService } from "./services/playground.ts";
+import { createPlaygroundService, type SendToSource } from "./services/playground.ts";
 import { createReceivingService } from "./services/receiving.ts";
 import { createReplaysService } from "./services/replays.ts";
 import { createSetupService } from "./services/setup.ts";
@@ -47,7 +49,15 @@ export function buildApp({ webSecret, secretsKey, sendEvent, logLevel, ...authOp
   const secretBox = createSecretBox(secretsKey);
   const queue = createQueue(db, (error) => app.log.error(error, "queue failed"));
   const setup = createSetupService({ db, webUrl, secretBox });
-  const connections = createConnectionsService({ db, webUrl, secretBox, sendEvent });
+  // The test app is one of our own routes, so a test goes out and comes back in.
+  const sendToTestApp = createSendToTestApp(() => `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`);
+  const connections = createConnectionsService({ db, webUrl, secretBox, sendEvent, sendToTestApp });
+
+  // Straight to the route that every service uses, without leaving the API.
+  const sendToSource: SendToSource = async (token, { headers, body }) => {
+    const answer = await app.inject({ method: "POST", url: `/in/${token}`, headers, body });
+    return answer.statusCode === 200 ? answer.json<Received>() : undefined;
+  };
 
   handleErrors(app);
   app.register(healthRoutes, { db });
@@ -58,8 +68,9 @@ export function buildApp({ webSecret, secretsKey, sendEvent, logLevel, ...authOp
   app.register(replayRoutes, { auth, replays: createReplaysService({ db, queue }), webUrl });
   app.register(incidentRoutes, { auth, incidents: createIncidentsService({ db }), webUrl });
   app.register(notificationRoutes, { auth, notifications: createNotificationsService({ db }), webUrl });
-  app.register(playgroundRoutes, { auth, playground: createPlaygroundService({ db, secretBox }), webUrl });
+  app.register(playgroundRoutes, { auth, playground: createPlaygroundService({ db, secretBox, sendToSource }), connections, webUrl });
   app.register(receivingRoutes, { receiving: createReceivingService({ db, queue, secretBox, log: app.log }) });
+  app.register(testAppRoutes, { db });
   // Opened early, so the first event does not have to wait for it. When it fails,
   // that event tries again.
   app.addHook("onReady", () => void queue.open().catch((error: unknown) => app.log.error(error, "queue not opened")));

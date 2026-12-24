@@ -15,7 +15,7 @@ export const isMine = (ownerId: string) =>
   sql`${events.projectId} = (select ${projects.id} from ${projects} where ${projects.ownerId} = ${ownerId})`;
 
 // A delivery whose app was deleted before it arrived has nowhere to go.
-const deliveryStatus = sql<DeliveryStatus>`case
+export const deliveryStatus = sql<DeliveryStatus>`case
   when ${deliveries.state} = 'delivered' then 'delivered'
   when ${deliveries.appId} is null then 'not-sent'
   when ${deliveries.state} = 'failed' then 'needs-you'

@@ -10,7 +10,7 @@ import { LIVE_MS, useWhileVisible } from "@/lib/use-live";
 import type { DashboardSource } from "./types";
 
 type ChangeMethod = "POST" | "PUT" | "PATCH";
-type ConnectionPath = `/api/${"sources" | "destinations"}${string}`;
+type ConnectionPath = `/api/${"sources" | "destinations"}${string}` | "/api/playground";
 
 interface Workspace {
   projectName: string;

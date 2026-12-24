@@ -23,6 +23,8 @@ export function State({ label, icon, tone }: StateWords) {
 interface ConnectionRowProps {
   href: string;
   name: string;
+  // Says something about the name, right after it.
+  tag?: ReactNode;
   mark: ReactNode;
   detail: string;
   state: StateWords;
@@ -31,13 +33,13 @@ interface ConnectionRowProps {
 }
 
 // One source or one destination. The whole row opens it, apart from its buttons.
-export function ConnectionRow({ href, name, mark, detail, state, isEnabled, actions }: ConnectionRowProps) {
+export function ConnectionRow({ href, name, tag, mark, detail, state, isEnabled, actions }: ConnectionRowProps) {
   const isNotable = state.tone !== "quiet" || !isEnabled;
   return (
     <div className="relative flex h-18 items-center gap-3.5 border-b bg-card pr-2.5 pl-4 transition-colors duration-150 group-last/row:border-b-0 hover:bg-background sm:pr-3 sm:pl-5">
       <span className={cx("transition-opacity duration-200", !isEnabled && "opacity-55")}>{mark}</span>
       <div className="min-w-0 flex-1">
-        <p className="flex text-sm font-medium">
+        <p className="flex items-center gap-2 text-sm font-medium">
           <Link
             className={cx(
               "truncate transition-colors duration-200 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-foreground",
@@ -48,6 +50,7 @@ export function ConnectionRow({ href, name, mark, detail, state, isEnabled, acti
           >
             {name}
           </Link>
+          {tag}
         </p>
         <p className="flex min-w-0 text-ui text-muted-foreground">
           <span className={cx("truncate", isNotable && "max-sm:hidden")}>{detail}</span>

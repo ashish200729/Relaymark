@@ -7,8 +7,9 @@ import { formatDuration } from "@/lib/format";
 import { panel } from "./intro";
 
 // What someone can do about it.
-function adviseOn(result: AttemptResult): string {
+function adviseOn(result: AttemptResult, isTestApp: boolean): string {
   if (isSuccess(result)) return "It works. Events can go here.";
+  if (isTestApp) return "This is how you told it to answer.";
   if (result.kind === "no-response") return "Check that the app is running and that the address is right.";
   const { status } = result;
   if (status >= 300 && status < 400) return "It sent us to another address, and webhooks are not forwarded. Use the final address.";
@@ -20,7 +21,7 @@ function adviseOn(result: AttemptResult): string {
 }
 
 // What came back from the last test, and what it means.
-export function TestAnswer({ test: { at, durationMs, result } }: { test: TestResult }) {
+export function TestAnswer({ test: { at, durationMs, result }, isTestApp = false }: { test: TestResult; isTestApp?: boolean }) {
   const hasWorked = isSuccess(result);
   return (
     <div className={panel}>
@@ -40,7 +41,7 @@ export function TestAnswer({ test: { at, durationMs, result } }: { test: TestRes
               <Time iso={at} isShort withDate="if-not-today" />, {formatDuration(durationMs)}
             </p>
           </div>
-          <p className="mt-0.5 text-pretty text-muted-foreground">{adviseOn(result)}</p>
+          <p className="mt-0.5 text-pretty text-muted-foreground">{adviseOn(result, isTestApp)}</p>
         </div>
       </div>
       {result.kind === "response" && result.body.trim() && (

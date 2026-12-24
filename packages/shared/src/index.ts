@@ -59,9 +59,12 @@ export {
 } from "./incidents.ts";
 export { NOTIFICATION_KINDS, type Notification, type NotificationKind, type Notifications } from "./notifications.ts";
 export {
+  checkPayload,
   MAX_PLAYGROUND_BATCH,
   PLAYGROUND_EVENTS,
   type PlaygroundEvent,
+  type PlaygroundProgress,
+  type PlaygroundRequest,
   type PlaygroundSent,
 } from "./playground.ts";
 export {

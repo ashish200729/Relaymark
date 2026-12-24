@@ -102,7 +102,7 @@ test("an app that is down gets its events by itself once it is back", async ({ p
   const place = page.getByRole("region", { name: "Where it goes" }).getByRole("listitem").first();
   await expect(place).toContainText(/1 try, next at .+ Keeps trying until/);
   await expect(place).toContainText("Try 2 is planned");
-  await expect(place).toContainText("Couldn’t connect");
+  await expect(place).toContainText("It closed the connection without answering");
 
   // Only the app changes. The page stays open, and nobody sends anything again.
   await person.request("PATCH", `destinations/${appId}`, { behaviour: "works" });

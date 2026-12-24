@@ -12,6 +12,7 @@ import { asc, eq, sql } from "drizzle-orm";
 export const SECRETS_KEY = "only-the-tests-use-this-secrets-key";
 
 interface Arrived {
+  path: string;
   headers: IncomingHttpHeaders;
   body: Buffer;
 }
@@ -28,7 +29,7 @@ export async function startApp(context: TestContext, behaviour: Behaviour = acce
     const chunks: Buffer[] = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => {
-      const arrived = { headers: request.headers, body: Buffer.concat(chunks) };
+      const arrived = { path: request.url ?? "", headers: request.headers, body: Buffer.concat(chunks) };
       app.arrived.push(arrived);
       app.behaviour(response, arrived);
     });

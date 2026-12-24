@@ -2,6 +2,7 @@
 
 import { needsSecret } from "@relaymark/shared";
 import { useState } from "react";
+import { SimulatedTag } from "@/components/events/simulated-tag";
 import { SourceMark } from "@/components/events/source-kinds";
 import { Button, IconButton } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -13,7 +14,7 @@ import { formatCount, formatNames } from "@/lib/format";
 import { AddSource } from "./add-source";
 import { ConnectionRow, type StateWords } from "./connection-row";
 import { DeleteDialog } from "./delete-dialog";
-import { Intro, panel } from "./intro";
+import { Intro, panel, Part } from "./intro";
 import { getDestinationsFor } from "./find-routes";
 import { useInstantSave } from "./use-save";
 import type { DashboardSource } from "./workspace/types";
@@ -42,7 +43,7 @@ export function DeleteSource({ source, onClose, leaveTo }: { source: DashboardSo
 function SourceRow({ source, onDelete }: { source: DashboardSource; onDelete: () => void }) {
   const { destinations, change } = useWorkspace();
   const showToast = useToast();
-  const { id, kind, name, address } = source;
+  const { id, kind, name, address, isSimulated } = source;
   const [isEnabled, setIsEnabled] = useInstantSave(source.isEnabled, async (next) => {
     const { failure } = await change("PATCH", `/api/sources/${id}`, { isEnabled: next });
     return failure;
@@ -61,12 +62,14 @@ function SourceRow({ source, onDelete }: { source: DashboardSource; onDelete: ()
     <ConnectionRow
       actions={
         <>
-          <span className="mr-1 max-md:hidden">
-            <CopyButton label="Copy URL" text={address} variant="secondary" />
-          </span>
+          {!isSimulated && (
+            <span className="mr-1 max-md:hidden">
+              <CopyButton label="Copy URL" text={address} variant="secondary" />
+            </span>
+          )}
           <Menu
             items={[
-              { label: "Copy URL", icon: "copy", onSelect: copyAddress },
+              ...(isSimulated ? [] : [{ label: "Copy URL", icon: "copy" as const, onSelect: copyAddress }]),
               isEnabled
                 ? { label: "Disable", icon: "pause", onSelect: () => setIsEnabled(false) }
                 : { label: "Enable", icon: "check", onSelect: () => setIsEnabled(true) },
@@ -75,7 +78,7 @@ function SourceRow({ source, onDelete }: { source: DashboardSource; onDelete: ()
             label={`Actions for ${name}`}
             trigger={(props) => <IconButton {...props} icon="more" label={`More for ${name}`} />}
           />
-          <DragHandle className="max-sm:hidden" />
+          {!isSimulated && <DragHandle className="max-sm:hidden" />}
         </>
       }
       detail={names.length > 0 ? `Goes to ${formatNames(names, "destination")}` : "Goes nowhere yet"}
@@ -84,12 +87,15 @@ function SourceRow({ source, onDelete }: { source: DashboardSource; onDelete: ()
       mark={<SourceMark kind={kind} />}
       name={name}
       state={getSourceState({ ...source, isEnabled })}
+      tag={isSimulated && <SimulatedTag />}
     />
   );
 }
 
 export function Sources() {
-  const { sources, reorderSources } = useWorkspace();
+  const { sources: all, reorderSources } = useWorkspace();
+  const sources = all.filter(({ isSimulated }) => !isSimulated);
+  const simulated = all.filter(({ isSimulated }) => isSimulated);
   // Counted, so every new one starts with an empty form.
   const [adding, setAdding] = useState({ times: 0, isOpen: false });
   const [deletingId, setDeletingId] = useState<string>();
@@ -124,8 +130,22 @@ export function Sources() {
           </div>
         </>
       )}
+      {simulated.length > 0 && (
+        <Part
+          end={<p className="text-ui text-muted-foreground">Their events only go to test apps.</p>}
+          title="From the playground"
+        >
+          <ul aria-label="From the playground" className={panel}>
+            {simulated.map((source) => (
+              <li className="group/row" key={source.id}>
+                <SourceRow onDelete={() => setDeletingId(source.id)} source={source} />
+              </li>
+            ))}
+          </ul>
+        </Part>
+      )}
       <AddSource key={adding.times} onClose={() => setAdding((current) => ({ ...current, isOpen: false }))} open={adding.isOpen} />
-      <DeleteSource onClose={() => setDeletingId(undefined)} source={sources.find(({ id }) => id === deletingId)} />
+      <DeleteSource onClose={() => setDeletingId(undefined)} source={all.find(({ id }) => id === deletingId)} />
     </>
   );
 }

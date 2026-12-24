@@ -1,6 +1,6 @@
 import { setTimeout as wait } from "node:timers/promises";
 import { finishAttempt, startAttempt, type Database, type Job, type Queue, type StartedAttempt } from "@relaymark/db";
-import { answerAsTestApp, type SecretBox, type SendEvent, type Sent } from "@relaymark/sending";
+import type { SecretBox, SendEvent, SendToTestApp, Sent } from "@relaymark/sending";
 import type { Logger } from "pino";
 import { makeRequest } from "./make-request.ts";
 
@@ -9,6 +9,7 @@ export interface DeliverOptions {
   queue: Queue;
   secretBox: SecretBox;
   sendEvent: SendEvent;
+  sendToTestApp: SendToTestApp;
   log: Logger;
 }
 
@@ -29,11 +30,11 @@ async function insist<Result>(save: () => Promise<Result>): Promise<Result> {
 
 // Makes one attempt to deliver one event to one app. When it fails, the next
 // attempt is planned as part of saving that it did.
-export function createDeliver({ db, queue, secretBox, sendEvent, log }: DeliverOptions) {
-  const send = ({ number, event, app }: StartedAttempt, deliveryId: string): Promise<Sent> =>
-    app.url === null
-      ? answerAsTestApp(app.behaviour)
-      : sendEvent(app.url, makeRequest({ event, deliveryId, number, secretBox, now: new Date() }));
+export function createDeliver({ db, queue, secretBox, sendEvent, sendToTestApp, log }: DeliverOptions) {
+  function send({ number, event, app }: StartedAttempt, deliveryId: string): Promise<Sent> {
+    const request = makeRequest({ event, deliveryId, number, secretBox, now: new Date() });
+    return app.url === null ? sendToTestApp(app.id, request) : sendEvent(app.url, request);
+  }
 
   return async (job: Job): Promise<void> => {
     const { deliveryId } = job;

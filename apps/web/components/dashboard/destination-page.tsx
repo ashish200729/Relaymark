@@ -8,10 +8,12 @@ import { FailureAlert } from "@/components/ui/failure-alert";
 import { Segmented } from "@/components/ui/segmented";
 import { formatCount, formatNames } from "@/lib/format";
 import type { RequestFailure } from "@/lib/send-request";
+import { SimulatedTag } from "@/components/events/simulated-tag";
 import { BehaviourChoice } from "./behaviour-choice";
 import { State } from "./connection-row";
 import { ConnectionSwitches } from "./connection-switches";
 import { DeleteDestination, DestinationMark, getDestinationState } from "./destinations";
+import { getPlaygroundApps } from "./find-routes";
 import { Intro } from "./intro";
 import { NotHere } from "./not-here";
 import { DashboardPage } from "./page";
@@ -52,6 +54,8 @@ function DestinationDetails({ destination }: { destination: Destination }) {
   const [isEnabled, setIsEnabled] = useInstantSave(destination.isEnabled, (next) => save({ isEnabled: next }));
   const [retryHours, setRetryHours] = useInstantSave(String(destination.retryHours), (next) => save({ retryHours: Number(next) }));
   const { rest, advice } = describe({ ...destination, isEnabled }, sources);
+  // What the playground sends is only for test apps.
+  const possible = sources.filter(({ isSimulated }) => url === null || !isSimulated);
 
   async function runTest() {
     const { failure: problem } = await test(destination);
@@ -63,6 +67,7 @@ function DestinationDetails({ destination }: { destination: Destination }) {
       <div className="mb-4 flex items-center gap-3">
         <DestinationMark destination={destination} />
         <State {...getDestinationState({ ...destination, isEnabled })} />
+        {getPlaygroundApps(sources, [destination]).length > 0 && <SimulatedTag />}
       </div>
       <div className="mb-9">
         <Intro
@@ -88,7 +93,7 @@ function DestinationDetails({ destination }: { destination: Destination }) {
       >
         <div role="status">
           {lastTest ? (
-            <TestAnswer test={lastTest} />
+            <TestAnswer isTestApp={url === null} test={lastTest} />
           ) : (
             <p className="rounded-2xl border border-dashed border-border-strong px-4 py-5 text-center text-ui text-muted-foreground">
               Not tested yet. Send a test to see what it answers.
@@ -97,7 +102,7 @@ function DestinationDetails({ destination }: { destination: Destination }) {
         </div>
       </Section>
       {url === null ? (
-        <Section note="Break it on purpose, to see how Relaymark handles that. Your real events get the same answers." title="How it answers">
+        <Section note="Break it on purpose, to see how Relaymark handles that. Every event sent to it is answered this way." title="How it answers">
           <BehaviourChoice destination={destination} />
         </Section>
       ) : (
@@ -106,14 +111,14 @@ function DestinationDetails({ destination }: { destination: Destination }) {
         </Section>
       )}
       <Section note="Only events from the sources you turn on here are sent to it." title="Sources">
-        {sources.length > 0 ? (
+        {possible.length > 0 ? (
           <ConnectionSwitches
-            connections={sources.map((source) => ({
+            connections={possible.map((source) => ({
               sourceId: source.id,
               destinationId: id,
               isConnected: source.destinationIds.includes(id),
               name: source.name,
-              detail: getSourceState(source).label,
+              detail: source.isSimulated ? "Simulated, from the playground" : getSourceState(source).label,
             }))}
             label="Sources"
           />

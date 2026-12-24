@@ -15,8 +15,15 @@ import { useEvents } from "./use-events";
 // else, such as an incident. An event opens beside them, so nobody loses their
 // place. With a destination, or null for one that was deleted, the list shows only
 // how each event did there.
-export function LiveEvents({ query, nothing, destinationId }: { query: string; nothing: string; destinationId?: string | null }) {
-  const { page, isLoadingMore, loadMore, failure, retry } = useEvents(query);
+interface LiveEventsProps {
+  query: string;
+  nothing: string;
+  destinationId?: string | null;
+  everyMs?: number;
+}
+
+export function LiveEvents({ query, nothing, destinationId, everyMs }: LiveEventsProps) {
+  const { page, isLoadingMore, loadMore, failure, retry } = useEvents(query, everyMs);
   // Kept while the panel slides away.
   const [openedId, setOpenedId] = useState<string>();
   const [isOpen, setIsOpen] = useState(false);

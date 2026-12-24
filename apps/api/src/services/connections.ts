@@ -12,7 +12,7 @@ import {
   type AppRow,
   type Database,
 } from "@relaymark/db";
-import { answerAsTestApp, type SecretBox, type SendEvent } from "@relaymark/sending";
+import type { SecretBox, SendEvent, SendToTestApp } from "@relaymark/sending";
 import {
   MAX_DESTINATIONS,
   MAX_SOURCES,
@@ -31,6 +31,7 @@ const TEST_LIMIT = { max: 20, windowSeconds: 60 };
 
 const noProject = () => new RequestError("not-found", "Create a project first.");
 const noSource = () => new RequestError("not-found", "This source does not exist.");
+const notATestApp = () => new RequestError("invalid-request", "Simulated events only go to a test app.");
 const noDestination = () => new RequestError("not-found", "This destination does not exist.");
 
 const describeApp = ({ id, name, url, isEnabled, retryHours, behaviour, lastTest }: AppRow): Destination => ({
@@ -48,11 +49,12 @@ interface ConnectionsOptions {
   webUrl: string;
   secretBox: SecretBox;
   sendEvent: SendEvent;
+  sendToTestApp: SendToTestApp;
 }
 
 // The sources and destinations of a project, and which goes to which. Every
 // change returns all of them, so the web app always shows what was really saved.
-export function createConnectionsService({ db, webUrl, secretBox, sendEvent }: ConnectionsOptions) {
+export function createConnectionsService({ db, webUrl, secretBox, sendEvent, sendToTestApp }: ConnectionsOptions) {
   async function read(ownerId: string): Promise<Connections> {
     const { sources, apps, routes } = await readConnections(db, ownerId);
     return {
@@ -65,8 +67,9 @@ export function createConnectionsService({ db, webUrl, secretBox, sendEvent }: C
     };
   }
 
-  async function readAdded(ownerId: string, added: Awaited<ReturnType<typeof addSource>>, limit: string): Promise<Added> {
+  async function readAdded(ownerId: string, added: Awaited<ReturnType<typeof addApp>>, limit: string): Promise<Added> {
     if (!added) throw noProject();
+    if (added === "not-a-test-app") throw notATestApp();
     if (added === "limit") throw new RequestError("limit-reached", limit);
     return { id: added.id, ...(await read(ownerId)) };
   }
@@ -139,9 +142,9 @@ export function createConnectionsService({ db, webUrl, secretBox, sendEvent }: C
     },
 
     async connect(ownerId: string, sourceId: string, appId: string, isConnected: boolean): Promise<Connections> {
-      if (!(await setRoute(db, ownerId, sourceId, appId, isConnected))) {
-        throw new RequestError("not-found", "This source or destination does not exist.");
-      }
+      const result = await setRoute(db, ownerId, sourceId, appId, isConnected);
+      if (result === "not-a-test-app") throw notATestApp();
+      if (!result) throw new RequestError("not-found", "This source or destination does not exist.");
       return read(ownerId);
     },
 
@@ -154,7 +157,7 @@ export function createConnectionsService({ db, webUrl, secretBox, sendEvent }: C
       const at = new Date().toISOString();
       const event = { type: "relaymark.test", sentAt: at, message: "A test from Relaymark. Nothing happened, so there is nothing to do." };
       const outgoing = { headers: { "content-type": "application/json" }, body: Buffer.from(JSON.stringify(event)) };
-      const sent = app.url === null ? await answerAsTestApp(app.behaviour) : await sendEvent(app.url, outgoing);
+      const sent = app.url === null ? await sendToTestApp(app.id, outgoing) : await sendEvent(app.url, outgoing);
       const test = { at, durationMs: sent.durationMs, result: sent.result };
       await saveTest(db, app, test);
       return test;
