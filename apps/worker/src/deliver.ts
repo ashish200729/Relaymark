@@ -34,8 +34,9 @@ async function insist<Result>(save: () => Promise<Result>): Promise<Result> {
 // Makes one attempt to deliver one event to one app. When it fails, the next
 // attempt is planned as part of saving that it did.
 export function createDeliver({ db, queue, secretBox, sendEvent, sendToTestApp, log }: DeliverOptions) {
-  function send({ number, event, app }: StartedAttempt, deliveryId: string): Promise<Sent> {
-    const request = makeRequest({ event, deliveryId, number, secretBox, now: new Date() });
+  function send({ number, startedAt, event, app }: StartedAttempt, deliveryId: string): Promise<Sent> {
+    // The time of the database, because an app refuses a signature that is minutes off.
+    const request = makeRequest({ event, deliveryId, number, secretBox, now: startedAt });
     return app.url === null ? sendToTestApp(app.id, request) : sendEvent(app.url, request);
   }
 

@@ -117,6 +117,7 @@ export type EventToSend = NonNullable<Awaited<ReturnType<typeof readEvent>>>;
 
 export interface StartedAttempt {
   number: number;
+  startedAt: Date;
   event: EventToSend;
   // Read again each time, because the address may have been corrected.
   app: Pick<typeof apps.$inferSelect, "id" | "url">;
@@ -155,7 +156,7 @@ export async function startAttempt(db: Database, queue: Queue, job: Job): Promis
       nextAttemptAt: null,
     });
     await tx.insert(deliveryAttempts).values({ deliveryId: delivery.id, number, startedAt: now, replayId: delivery.replayId });
-    return { number, event, app };
+    return { number, startedAt: now, event, app };
   });
 }
 

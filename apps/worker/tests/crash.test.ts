@@ -7,7 +7,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { finishAttempt, startAttempt } from "@relaymark/db";
 import { createTestDatabase } from "@relaymark/db/testing";
 import { sql } from "drizzle-orm";
-import { accept, createShop, ignore, skipWait, startApp, until } from "./shop.ts";
+import { accept, createShop, ignore, refuse, skipWait, startApp, until } from "./shop.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 before(async () => {
@@ -15,8 +15,8 @@ before(async () => {
 });
 after(() => database.close());
 
-function startWorker(context: TestContext) {
-  const child = spawn("node", [join(import.meta.dirname, "run-worker.ts")], {
+function startWorker(context: TestContext, nodeOptions: string[] = []) {
+  const child = spawn("node", [...nodeOptions, join(import.meta.dirname, "run-worker.ts")], {
     env: { ...process.env, DATABASE_URL: database.url },
     stdio: ["ignore", "inherit", "inherit"],
   });
@@ -64,6 +64,25 @@ test("a worker that is told to stop finishes its requests first", async (context
   await until(() => Promise.resolve(app.arrived.length === 1));
   assert.equal(await worker.stop("SIGTERM"), 0);
   assert.equal((await shop.readDeliveries(eventId))[0]?.state, "delivered");
+});
+
+// An app refuses a signature that is more than 5 minutes old.
+test("a worker whose clock is an hour ahead signs and waits by the time of the database", async (context) => {
+  const app = await startApp(context, refuse);
+  const shop = await createShop(context, database.db, [app.url]);
+  const wrongClock = `const Real = Date; globalThis.Date = class extends Real {
+    constructor(...time) { super(...(time.length ? time : [Real.now() + 3600000])); }
+    static now() { return Real.now() + 3600000; }
+  };`;
+  startWorker(context, ["--import", `data:text/javascript,${encodeURIComponent(wrongClock)}`]);
+  const eventId = await shop.receive();
+  const [delivery] = await until(async () => {
+    const found = await shop.readDeliveries(eventId);
+    return found[0]?.state === "retrying" && found;
+  });
+  const [, signedAt] = /^t=(\d+),/.exec(String(app.arrived[0]?.headers["stripe-signature"])) ?? [];
+  assert.ok(Math.abs(Date.now() / 1_000 - Number(signedAt)) < 60, `signed at ${signedAt}`);
+  assert.ok((delivery?.nextAttemptAt?.getTime() ?? Infinity) - Date.now() < 15_000);
 });
 
 test("a connection that is cut in the middle of a transaction only fails that transaction", async () => {
