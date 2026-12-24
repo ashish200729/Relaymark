@@ -13,16 +13,19 @@ export interface DeliverOptions {
   log: Logger;
 }
 
-// How long to hold on to an answer when the database cannot take it. Without the
-// answer, an event that arrived would be sent again.
-const SAVE_AGAIN_MS = [250, 1_000, 3_000];
+// How long to hold on to an answer when the database cannot take it, such as while
+// it restarts. Without the answer, an event that arrived would be sent again.
+const HOLD_MS = 2 * 60_000;
+const SAVE_AGAIN_MS = 500;
 
 async function insist<Result>(save: () => Promise<Result>): Promise<Result> {
-  for (const pause of SAVE_AGAIN_MS) {
+  const until = performance.now() + HOLD_MS;
+  while (performance.now() < until) {
     try {
       return await save();
     } catch {
-      await wait(pause);
+      // A worker that was told to stop does not stay for this.
+      await wait(SAVE_AGAIN_MS, undefined, { ref: false });
     }
   }
   return save();

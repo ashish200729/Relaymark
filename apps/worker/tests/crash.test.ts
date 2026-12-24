@@ -78,7 +78,7 @@ test("a connection that is cut in the middle of a transaction only fails that tr
   assert.equal((await db.execute(sql`select 1`)).rows.length, 1);
 });
 
-test("two jobs for one delivery send it once, and an answer that comes too late changes nothing", async (context) => {
+test("two jobs for one delivery send it once, and a no that comes too late changes nothing", async (context) => {
   const shop = await createShop(context, database.db, [null]);
   const { db, queue } = shop;
   const eventId = await shop.receive();
@@ -100,12 +100,35 @@ test("two jobs for one delivery send it once, and an answer that comes too late 
   assert.equal(next.delivery.state, "retrying");
   assert.notEqual(next.id, job.id);
   const accepted = { durationMs: 5, result: { kind: "response" as const, status: 200, body: "ok" } };
-  assert.equal(await finishAttempt(db, queue, job, 1, accepted), undefined);
-  assert.equal((await read()).delivery.state, "retrying");
+  const refused = { durationMs: 5, result: { kind: "response" as const, status: 500, body: "closed" } };
+  assert.equal(await finishAttempt(db, queue, job, 1, refused), undefined);
+  assert.equal((await read()).id, next.id);
 
   const second = await startAttempt(db, queue, next);
   assert.equal(second?.number, 2);
+  assert.equal(await finishAttempt(db, queue, job, 1, accepted), undefined, "another one is on its way");
   assert.deepEqual(await finishAttempt(db, queue, next, 2, accepted), { state: "delivered" });
   assert.equal(await finishAttempt(db, queue, next, 2, accepted), undefined);
   assert.equal(await startAttempt(db, queue, next), undefined, "a job that comes back later does nothing");
+});
+
+test("a yes that comes late still counts when nothing was sent since", async (context) => {
+  const shop = await createShop(context, database.db, [null]);
+  const { db, queue } = shop;
+  const eventId = await shop.receive();
+  const [delivery] = await shop.readDeliveries(eventId);
+  const job = { id: delivery?.jobId ?? "", deliveryId: delivery?.id ?? "" };
+  await startAttempt(db, queue, job);
+  // The queue thinks the worker stopped, and hands the job to another one.
+  await startAttempt(db, queue, job);
+  const [written] = await shop.readDeliveries(eventId);
+  assert.equal(written?.state, "retrying");
+
+  const accepted = { durationMs: 5, result: { kind: "response" as const, status: 200, body: "ok" } };
+  assert.deepEqual(await finishAttempt(db, queue, job, 1, accepted), { state: "delivered" });
+  const [arrived] = await shop.readDeliveries(eventId);
+  assert.deepEqual([arrived?.state, arrived?.jobId, arrived?.nextAttemptAt], ["delivered", null, null]);
+  const [attempt] = await shop.readAttempts(job.deliveryId);
+  assert.deepEqual([attempt?.responseStatus, attempt?.error], [200, null]);
+  assert.equal(await startAttempt(db, queue, { id: written.jobId ?? "", deliveryId: job.deliveryId }), undefined, "the planned try does nothing");
 });

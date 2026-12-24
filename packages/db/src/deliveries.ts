@@ -9,10 +9,10 @@ import type { Transaction } from "./setup.ts";
 
 const INTERRUPTED = "Relaymark stopped before an answer came. The event may have arrived.";
 
-// The delivery this job is for, locked. Nothing when the delivery is gone, or
-// when another job has taken over since: then this one must do nothing, or the
-// event would be sent once too often.
-async function lockDelivery(tx: Transaction, { id: jobId, deliveryId }: Job) {
+// One delivery, locked, if it is still as the caller expects. Nothing when it is
+// gone or has moved on: then the caller must do nothing, or the event would be
+// sent once too often.
+async function lockDelivery(tx: Transaction, deliveryId: string, isAsExpected: SQL | undefined) {
   // The app first, because deleting one locks it before its deliveries. The other
   // way around, the two would wait for each other.
   await tx
@@ -30,7 +30,7 @@ async function lockDelivery(tx: Transaction, { id: jobId, deliveryId }: Job) {
     })
     .from(deliveries)
     .leftJoin(apps, eq(apps.id, deliveries.appId))
-    .where(and(eq(deliveries.id, deliveryId), eq(deliveries.jobId, jobId)))
+    .where(and(eq(deliveries.id, deliveryId), isAsExpected))
     .for("update", { of: deliveries });
   return found;
 }
@@ -106,7 +106,8 @@ export interface StartedAttempt {
 export async function startAttempt(db: Database, queue: Queue, job: Job): Promise<StartedAttempt | undefined> {
   const addJobs = await queue.open();
   return db.transaction(async (tx) => {
-    const locked = await lockDelivery(tx, job);
+    // Another job may have taken over since.
+    const locked = await lockDelivery(tx, job.deliveryId, eq(deliveries.jobId, job.id));
     if (!locked) return undefined;
     const { delivery, app, now } = locked;
 
@@ -147,7 +148,9 @@ export interface AttemptAnswer {
 const isAccepted = (result: AttemptResult) => result.kind === "response" && result.status >= 200 && result.status < 300;
 
 // Saves what came back and what happens next. Returns nothing when it came too
-// late: this attempt was given up, and another one may be on its way.
+// late: this attempt was written off, and another one may be on its way. A yes is
+// only too late once there is another one. Until then it saves the event from
+// being sent again.
 export async function finishAttempt(
   db: Database,
   queue: Queue,
@@ -157,16 +160,20 @@ export async function finishAttempt(
 ): Promise<DeliveryOutcome | undefined> {
   const addJobs = await queue.open();
   return db.transaction(async (tx) => {
-    const locked = await lockDelivery(tx, job);
-    if (locked?.delivery.state !== "delivering" || locked.delivery.attempts !== number) return undefined;
+    const hasArrived = isAccepted(result);
+    const isWaiting = inArray(deliveries.state, hasArrived ? ["delivering", "retrying", "failed"] : ["delivering"]);
+    const locked = await lockDelivery(tx, job.deliveryId, and(eq(deliveries.attempts, number), isWaiting));
+    if (!locked) return undefined;
 
     await closeAttempt(tx, locked.delivery, {
       durationMs,
-      ...(result.kind === "response" ? { responseStatus: result.status, responseBody: result.body } : { error: result.reason }),
+      ...(result.kind === "response"
+        ? { responseStatus: result.status, responseBody: result.body, error: null }
+        : { error: result.reason }),
     });
-    if (!isAccepted(result)) return planNext(tx, addJobs, locked, { retryAfterSeconds });
+    if (!hasArrived) return planNext(tx, addJobs, locked, { retryAfterSeconds });
     const { delivery, app, now } = locked;
-    await setDelivery(tx, delivery.id, { state: "delivered", jobId: null, finishedAt: now });
+    await setDelivery(tx, delivery.id, { state: "delivered", jobId: null, nextAttemptAt: null, finishedAt: now });
     if (app) await recordArrival(tx, delivery, app, now);
     return { state: "delivered" };
   });
