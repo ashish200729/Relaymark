@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { signForStripe } from "@relaymark/sending";
 import type { SourceKind } from "@relaymark/shared";
 
 export interface SampleEvent {
@@ -21,12 +22,11 @@ export function makeSampleRequest(
   body = JSON.stringify(data),
 ): SampleRequest {
   const sign = (text: string) => createHmac("sha256", secret).update(text);
-  const time = Math.floor(now.getTime() / 1_000);
 
   const headers: Record<SourceKind, () => Record<string, string>> = {
     stripe: () => ({
       "user-agent": "Stripe/1.0 (+https://stripe.com/docs/webhooks)",
-      "stripe-signature": `t=${time},v1=${sign(`${time}.${body}`).digest("hex")}`,
+      "stripe-signature": signForStripe(secret, body, now),
     }),
     shopify: () => ({
       "user-agent": "Shopify-Captain-Hook",

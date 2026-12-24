@@ -12,6 +12,7 @@ import {
   type AppRow,
   type Database,
 } from "@relaymark/db";
+import { answerAsTestApp, type SecretBox, type SendEvent } from "@relaymark/sending";
 import {
   MAX_DESTINATIONS,
   MAX_SOURCES,
@@ -23,10 +24,7 @@ import {
   type TestAppBehaviour,
   type TestResult,
 } from "@relaymark/shared";
-import { answerAsTestApp } from "../demo/test-app.ts";
 import { RequestError } from "../lib/request-error.ts";
-import type { SecretBox } from "./secret-box.ts";
-import type { SendEvent } from "./send-event.ts";
 import { describeSource, replaceSecret, sortSources } from "./sources.ts";
 
 const TEST_LIMIT = { max: 20, windowSeconds: 60 };
@@ -155,8 +153,9 @@ export function createConnectionsService({ db, webUrl, secretBox, sendEvent }: C
 
       const at = new Date().toISOString();
       const event = { type: "relaymark.test", sentAt: at, message: "A test from Relaymark. Nothing happened, so there is nothing to do." };
-      const sent = app.url === null ? await answerAsTestApp(app.behaviour) : await sendEvent(app.url, event);
-      const test = { at, ...sent };
+      const outgoing = { headers: { "content-type": "application/json" }, body: Buffer.from(JSON.stringify(event)) };
+      const sent = app.url === null ? await answerAsTestApp(app.behaviour) : await sendEvent(app.url, outgoing);
+      const test = { at, durationMs: sent.durationMs, result: sent.result };
       await saveTest(db, app, test);
       return test;
     },

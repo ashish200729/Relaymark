@@ -1,3 +1,4 @@
+import { createSecretBox, type SendEvent } from "@relaymark/sending";
 import { describeError } from "@relaymark/shared";
 import Fastify from "fastify";
 import { handleErrors } from "./plugins/errors.ts";
@@ -11,8 +12,6 @@ import { createAuth, type AuthOptions } from "./services/auth.ts";
 import { createConnectionsService } from "./services/connections.ts";
 import { createEventsService } from "./services/events.ts";
 import { createReceivingService } from "./services/receiving.ts";
-import { createSecretBox } from "./services/secret-box.ts";
-import type { SendEvent } from "./services/send-event.ts";
 import { createSetupService } from "./services/setup.ts";
 
 export interface AppOptions extends Omit<AuthOptions, "log"> {

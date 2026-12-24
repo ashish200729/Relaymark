@@ -1,12 +1,12 @@
 import type { IncomingHttpHeaders } from "node:http";
 import { findSourceByToken, noteRefusal, saveEvent, type Database, type SourceRow } from "@relaymark/db";
+import type { SecretBox } from "@relaymark/sending";
 import type { Received, RefusalReason, SourceKind } from "@relaymark/shared";
 import type { FastifyBaseLogger } from "fastify";
 import { RequestError } from "../lib/request-error.ts";
 import { describeEvent, type Description } from "./describe-event.ts";
 import { getHeadersToSave } from "./event-headers.ts";
 import { readEvent } from "./read-event.ts";
-import type { SecretBox } from "./secret-box.ts";
 import { isSignedBy } from "./signatures.ts";
 
 const TOKEN = /^[\w-]{32}$/;

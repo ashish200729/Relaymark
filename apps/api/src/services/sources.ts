@@ -1,7 +1,7 @@
 import type { SourceRow } from "@relaymark/db";
+import type { SecretBox } from "@relaymark/sending";
 import { checkSecret, needsSecret, SOURCE_KINDS, type Source } from "@relaymark/shared";
 import { RequestError } from "../lib/request-error.ts";
-import type { SecretBox } from "./secret-box.ts";
 
 // What the web app may know about a source. The secret is not part of it.
 export const describeSource = ({ id, kind, name, token, secret, connectedAt, lastRefusal }: SourceRow, webUrl: string): Source => ({

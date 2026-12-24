@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { createTestDatabase } from "@relaymark/db/testing";
+import type { Sent } from "@relaymark/sending";
 import { MAX_DESTINATIONS, type Added, type TestResult } from "@relaymark/shared";
-import type { Sent } from "../src/services/send-event.ts";
 import { buildTestApp } from "./build-test-app.ts";
 import { assertRefused, createPerson } from "./person.ts";
 
@@ -18,7 +18,10 @@ before(async () => {
     return answer();
   });
 });
-after(() => database.close());
+after(async () => {
+  await app.close();
+  await database.close();
+});
 
 const works: Sent = { durationMs: 12, result: { kind: "response", status: 200, body: "ok" } };
 

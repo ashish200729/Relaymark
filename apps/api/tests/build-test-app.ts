@@ -1,6 +1,6 @@
 import type { Database } from "@relaymark/db";
 import { buildApp } from "../src/app.ts";
-import type { SendEvent } from "../src/services/send-event.ts";
+import type { SendEvent } from "@relaymark/sending";
 
 export const WEB_URL = "http://localhost:3000";
 export const WEB_SECRET = "only-the-tests-use-this-web-secret";

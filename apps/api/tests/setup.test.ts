@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { createTestDatabase } from "@relaymark/db/testing";
+import { createSecretBox } from "@relaymark/sending";
 import { makeSampleRequest } from "../src/demo/sample-request.ts";
-import { createSecretBox } from "../src/services/secret-box.ts";
 import { buildTestApp } from "./build-test-app.ts";
 import { assertRefused, createPerson, type Person } from "./person.ts";
 import { assertAccepted, sendEventTo } from "./send-event-to.ts";
@@ -14,7 +14,10 @@ before(async () => {
   database = await createTestDatabase();
   app = buildTestApp(database.db);
 });
-after(() => database.close());
+after(async () => {
+  await app.close();
+  await database.close();
+});
 
 const newPerson = () => createPerson(app);
 

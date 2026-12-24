@@ -7,9 +7,9 @@ import {
   type Database,
   type SourceChanges,
 } from "@relaymark/db";
+import type { SecretBox } from "@relaymark/sending";
 import { SOURCE_KINDS, type App, type Setup } from "@relaymark/shared";
 import { RequestError } from "../lib/request-error.ts";
-import type { SecretBox } from "./secret-box.ts";
 import { describeSource, replaceSecret } from "./sources.ts";
 
 const outOfOrder = () => new RequestError("not-found", "This step of setup is not open.");

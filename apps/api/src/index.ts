@@ -1,8 +1,8 @@
 import { createDatabase } from "@relaymark/db";
+import { createSendEvent } from "@relaymark/sending";
 import { buildApp } from "./app.ts";
 import { loadEnv } from "./lib/env.ts";
 import { isBreachedPassword } from "./services/breached-passwords.ts";
-import { createSendEvent } from "./services/send-event.ts";
 
 const env = loadEnv();
 const database = createDatabase({

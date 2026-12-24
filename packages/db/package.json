@@ -13,7 +13,8 @@
   "dependencies": {
     "@relaymark/shared": "workspace:*",
     "drizzle-orm": "catalog:",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "pg-boss": "^12.43.0"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",

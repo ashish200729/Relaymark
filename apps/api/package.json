@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@relaymark/db": "workspace:*",
+    "@relaymark/sending": "workspace:*",
     "@relaymark/shared": "workspace:*",
     "better-auth": "^1.7.31",
     "fastify": "^5.12.10",
