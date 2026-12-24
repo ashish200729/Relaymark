@@ -14,8 +14,10 @@ export const saveSectionOrder = (ids: string[]) => saveOrder(SECTION_ORDER_COOKI
 
 export const readOrder = (cookie: string | undefined) => cookie?.split(".") ?? [];
 
-// Anything added since the order was saved goes last.
+// Anything added since the order was saved takes the place it has by default. For
+// a source that is the end, and for a section of the dashboard it is where it belongs.
 export function sortByOrder<Item extends { id: string }>(items: Item[], order: string[]): Item[] {
-  const place = ({ id }: Item) => (order.includes(id) ? order.indexOf(id) : order.length);
-  return items.toSorted((a, b) => place(a) - place(b));
+  const sorted = order.flatMap((id) => items.find((item) => item.id === id) ?? []);
+  for (const [index, item] of items.entries()) if (!sorted.includes(item)) sorted.splice(index, 0, item);
+  return sorted;
 }

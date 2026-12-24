@@ -11,6 +11,7 @@ import {
   type Incident,
   type IncidentDetails,
   type IncidentPage,
+  type Overview,
 } from "@relaymark/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { buildTestApp } from "./build-test-app.ts";
@@ -173,6 +174,33 @@ test("that a destination worked again for a while is still told after it fails a
   const incident = await readOnly();
   assert.deepEqual([incident.status, incident.acceptedAt], ["active", null]);
   assert.deepEqual(incident.steps.slice(1), [accepted]);
+});
+
+test("an incident says when the next try is, and until when nobody has to do anything", async () => {
+  const { person, shop, sendMany, attempt, giveUp, list, readOnly } = await newShop();
+  const { db } = database;
+  const [first = "", second = "", third = ""] = await sendMany(3);
+  for (const id of [first, second, third]) await attempt(id, down);
+  const plan = (eventId: string, firstAttemptAt: string, nextAttemptAt: string) =>
+    db.update(schema.deliveries).set({ firstAttemptAt: new Date(firstAttemptAt), nextAttemptAt: new Date(nextAttemptAt) }).where(eq(schema.deliveries.eventId, eventId));
+  await plan(first, "2026-12-20T08:00:00.000Z", "2026-12-20T12:00:00.000Z");
+  await plan(second, "2026-12-20T09:00:00.000Z", "2026-12-20T11:00:00.000Z");
+
+  // The first of each, whichever event it belongs to. The destination is set to one day.
+  const { nextAttemptAt, triesUntil } = await readOnly();
+  assert.deepEqual([nextAttemptAt, triesUntil], ["2026-12-20T11:00:00.000Z", "2026-12-21T08:00:00.000Z"]);
+  assert.equal((await list()).incidents[0]?.nextAttemptAt, nextAttemptAt);
+  const { items } = (await person.load<Overview>("overview")).incidents;
+  assert.deepEqual([items[0]?.nextAttemptAt, items[0]?.triesUntil], [nextAttemptAt, triesUntil]);
+  assert.deepEqual(items[0]?.reason, { result: down, deliveries: 3 });
+
+  await person.change("PATCH", `destinations/${shop.id}`, { isEnabled: false });
+  assert.equal((await readOnly()).nextAttemptAt, null, "nothing is sent to it now");
+  await person.change("PATCH", `destinations/${shop.id}`, { isEnabled: true });
+
+  await giveUp([first, second, third]);
+  const over = await readOnly();
+  assert.deepEqual([over.nextAttemptAt, over.triesUntil], [null, null], "nothing more is planned");
 });
 
 test("the recovery line starts at the first failure, never goes down, and ends at the numbers of the incident", async () => {

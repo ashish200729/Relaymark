@@ -1,4 +1,5 @@
 import type { AttemptResult } from "./connections.ts";
+import type { NextTries } from "./events.ts";
 import type { IncidentReason } from "./incidents.ts";
 import type { SourceKind } from "./setup.ts";
 
@@ -32,7 +33,7 @@ export interface ReplayPreview {
   disabled: number;
 }
 
-export interface Replay {
+export interface Replay extends NextTries {
   id: string;
   at: string;
   // The next four add up to it, unless some were sent again after this, or lost

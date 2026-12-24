@@ -47,12 +47,17 @@ export interface Delivery {
   status: DeliveryStatus;
 }
 
-export interface DeliveryDetails extends Delivery {
-  attempts: Attempt[];
+// How long Relaymark goes on by itself. For several deliveries, both are the
+// first of theirs, so nothing needs someone before "triesUntil".
+export interface NextTries {
   // Empty when none is planned.
   nextAttemptAt: string | null;
   // When Relaymark gives up. Empty before the first attempt.
   triesUntil: string | null;
+}
+
+export interface DeliveryDetails extends Delivery, NextTries {
+  attempts: Attempt[];
 }
 
 export interface SavedEvent {
@@ -135,7 +140,7 @@ export interface DestinationHealth extends DeliveryCounts {
 
 export type OpenIncident = Pick<
   Incident,
-  "id" | "status" | "destination" | "startedAt" | "affected" | "waiting" | "needsYou" | "isSimulated"
+  "id" | "status" | "destination" | "startedAt" | "affected" | "waiting" | "needsYou" | "isSimulated" | "reason" | keyof NextTries
 >;
 
 export interface Overview {

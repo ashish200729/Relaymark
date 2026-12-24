@@ -76,8 +76,11 @@ test("how long to keep trying is saved for each destination", async ({ page, per
   const id = await person.addTestApp([]);
   await page.goto(`/dashboard/destinations/${id}`);
   await expect(page.getByRole("radio", { name: "1 day" })).toBeChecked();
+  const recovery = page.getByRole("region", { name: "Recovery" });
+  await expect(recovery).toContainText("About 20 tries");
 
-  await page.getByRole("region", { name: "Recovery" }).getByText("3 days").click();
+  await recovery.getByText("3 days").click();
+  await expect(recovery).toContainText("About 44 tries");
   await expect.poll(async () => (await person.readDestination("Test app"))?.retryHours).toBe(72);
   await page.reload();
   await expect(page.getByRole("radio", { name: "3 days" })).toBeChecked();

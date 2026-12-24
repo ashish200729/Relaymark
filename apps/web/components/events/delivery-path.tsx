@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Time } from "@/components/ui/time";
 import { cx } from "@/lib/cx";
 import { formatBytes, formatCount, formatDuration } from "@/lib/format";
+import { NextTries } from "./next-tries";
 import { StatusBadge } from "./status-badge";
 import { describeResult, type Delivery, type WebhookEvent } from "./types";
 
@@ -48,18 +49,7 @@ export function describeDelivery(delivery: Delivery): ReactNode {
   // Someone resent it, or its destination was disabled for a while.
   if (delivery.status === "waiting") return `${tries} so far. The next one starts soon`;
   if (delivery.status === "delivering") return `Try ${last.number} is on its way`;
-  if (delivery.nextAttemptAt) {
-    return (
-      <>
-        {tries}, next at <Time iso={delivery.nextAttemptAt} near={last.startedAt} />
-        {delivery.triesUntil && (
-          <>
-            . Keeps trying until <Time iso={delivery.triesUntil} isShort near={last.startedAt} />
-          </>
-        )}
-      </>
-    );
-  }
+  if (delivery.status === "retrying") return <NextTries {...delivery} />;
   if (delivery.status === "delivered") return `${tries}, answered in ${formatDuration(last.durationMs ?? 0)}`;
   if (delivery.status === "needs-you") return `Gave up after ${tries}. Last answer: ${describeResult(last.result)}`;
   return tries;

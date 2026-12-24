@@ -4,11 +4,12 @@ import { nameIncident, type EventFilter, type Incident, type IncidentDetails } f
 import Link from "next/link";
 import { use, useState, type ReactNode } from "react";
 import { SimulatedTag } from "@/components/events/simulated-tag";
+import { Advice } from "@/components/incidents/advice";
 import { Answers } from "@/components/incidents/answers";
 import { Recovery } from "@/components/incidents/recovery";
 import { Story } from "@/components/incidents/story";
 import { useIncidents } from "@/components/incidents/use-incidents";
-import { describeRecovery, getMissing, getRecovered, giveAdvice, incidentWords } from "@/components/incidents/words";
+import { describeRecovery, describeState, getMissing, getRecovered } from "@/components/incidents/words";
 import { ResendButton } from "@/components/recovery/resend-button";
 import { EmptyState, LoadMore } from "@/components/ui/feedback";
 import { FilterPills } from "@/components/ui/filter-pills";
@@ -49,7 +50,7 @@ function RecoveredBar({ incident }: { incident: Incident }) {
 }
 
 function IncidentRow({ incident }: { incident: Incident }) {
-  const { id, status, startedAt, resolvedAt, affected, needsYou, isSimulated } = incident;
+  const { id, status, startedAt, resolvedAt, affected, isSimulated } = incident;
   return (
     <li className="relative grid gap-x-8 gap-y-3 border-t px-4 py-4 transition-colors duration-150 first:border-t-0 hover:bg-background sm:px-5 md:grid-cols-[minmax(0,1fr)_15rem_6.5rem] md:items-center">
       <div className="min-w-0">
@@ -71,16 +72,13 @@ function IncidentRow({ incident }: { incident: Incident }) {
         </p>
       </div>
       <div>
-        <p className="mb-1.5 flex flex-wrap justify-between gap-x-4 text-ui text-muted-foreground tabular-nums">
-          <span>
-            {formatNumber(getRecovered(incident))} of {formatCount(affected, "event")} arrived
-          </span>
-          {needsYou > 0 && <span className="font-medium text-attention">{formatNumber(needsYou)} {needsYou === 1 ? "needs" : "need"} you</span>}
+        <p className="mb-1.5 text-ui text-muted-foreground tabular-nums">
+          {formatNumber(getRecovered(incident))} of {formatCount(affected, "event")} arrived
         </p>
         <RecoveredBar incident={incident} />
       </div>
       <div className="max-md:order-first md:justify-self-end">
-        <State {...incidentWords[status]} />
+        <State {...describeState(incident)} />
       </div>
     </li>
   );
@@ -152,7 +150,7 @@ export function Incidents() {
 
 const filters: ["all" | EventFilter, string][] = [
   ["needs-you", "Needs you"],
-  ["waiting", "Waiting"],
+  ["waiting", "Retrying"],
   ["not-sent", "Never arrived"],
   ["delivered", "Arrived"],
   ["all", "All affected"],
@@ -187,7 +185,8 @@ function AffectedEvents({ incident }: { incident: Incident }) {
   );
 }
 
-function getFacts({ destinationId, destination, startedAt, lastFailedAt, resolvedAt, customers }: Incident): { label: string; value: ReactNode }[] {
+// When it started is in the story below.
+function getFacts({ destinationId, destination, startedAt, lastFailedAt, resolvedAt }: Incident): { label: string; value: ReactNode }[] {
   return [
     {
       label: "Destination",
@@ -199,12 +198,9 @@ function getFacts({ destinationId, destination, startedAt, lastFailedAt, resolve
         destination
       ),
     },
-    { label: "First failure", value: <Time iso={startedAt} withDate="if-not-today" /> },
     { label: "Latest failure", value: <Time iso={lastFailedAt} withDate="if-not-today" /> },
     ...(resolvedAt ? [{ label: "Resolved after", value: getLength(startedAt, resolvedAt) }] : []),
     ...(!resolvedAt && lastFailedAt !== startedAt ? [{ label: "Kept failing for", value: getLength(startedAt, lastFailedAt) }] : []),
-    // Not every event says who it is about.
-    ...(customers > 0 ? [{ label: customers === 1 ? "Customer affected" : "Customers affected", value: formatNumber(customers) }] : []),
   ];
 }
 
@@ -215,7 +211,7 @@ function Report({ incident }: { incident: IncidentDetails }) {
   return (
     <>
       <div className="mb-3 flex items-center gap-3" role="status">
-        <State {...incidentWords[status]} />
+        <State {...describeState(incident)} />
         {isSimulated && <SimulatedTag />}
       </div>
       <Intro
@@ -230,7 +226,7 @@ function Report({ incident }: { incident: IncidentDetails }) {
         rest={describeRecovery(incident)}
         title={`${nameIncident(incident)}.`}
       >
-        {giveAdvice(incident, isDisabled)}
+        <Advice incident={incident} isDisabled={isDisabled} />
       </Intro>
       <Recovery incident={incident} />
       <Facts items={getFacts(incident)} />

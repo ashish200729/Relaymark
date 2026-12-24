@@ -3,12 +3,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { BehaviourChoice } from "@/components/dashboard/behaviour-choice";
 import { statusWords } from "@/components/events/route-mark";
-import { SimulatedTag } from "@/components/events/simulated-tag";
 import { ResendButton } from "@/components/recovery/resend-button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Time } from "@/components/ui/time";
 import { cx } from "@/lib/cx";
-import { formatCount, formatNumber } from "@/lib/format";
+import { formatCount, formatHours, formatNumber } from "@/lib/format";
 
 type Counts = PlaygroundProgress["destinations"][number];
 
@@ -24,7 +23,7 @@ const parts: { status: Exclude<DeliveryStatus, "not-sent">; bar: string; icon: I
 const add = (amounts: number[]) => amounts.reduce((sum, amount) => sum + amount, 0);
 
 // What happens next at this app, and whether someone has to do something.
-function describeNext({ isEnabled, behaviour }: Destination, { deliveries, nextAttemptAt }: Counts): ReactNode {
+function describeNext({ isEnabled, behaviour, retryHours }: Destination, { deliveries, nextAttemptAt }: Counts): ReactNode {
   const { delivered, retrying, "needs-you": stopped } = deliveries;
   const works = behaviour === "works";
   if (add(Object.values(deliveries)) === delivered) return "Everything sent to it arrived.";
@@ -36,7 +35,7 @@ function describeNext({ isEnabled, behaviour }: Destination, { deliveries, nextA
         {nextAttemptAt && (
           <>
             {" "}
-            Next try at <Time iso={nextAttemptAt} />.
+            Next try at <Time iso={nextAttemptAt} />. Relaymark keeps trying for {formatHours(retryHours)}, and needs you only after that.
           </>
         )}
       </>
@@ -60,7 +59,6 @@ export function TestApp({ app, counts }: { app: Destination; counts: Counts | un
         <Link className="truncate rounded-sm text-sm font-medium hover:underline" href={`/dashboard/destinations/${id}`}>
           {name}
         </Link>
-        <SimulatedTag />
         <span className="ml-auto shrink-0 text-ui text-muted-foreground tabular-nums">
           {isEnabled ? total > 0 && formatCount(total, "event") : "Disabled"}
         </span>

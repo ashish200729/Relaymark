@@ -64,7 +64,7 @@ interface SwitchProps {
 
 export function Switch({ checked, onChange, label, description, disabled = false }: SwitchProps) {
   return (
-    <label className={cx("group/switch flex items-center justify-between gap-6", !disabled && "cursor-pointer")}>
+    <label className={cx("group/switch flex items-center justify-between gap-6 pointer-coarse:min-h-11", !disabled && "cursor-pointer")}>
       <span>
         <span className={cx("block text-sm font-medium", disabled && "text-muted-foreground")}>{label}</span>
         {description && <span className="block text-ui text-muted-foreground">{description}</span>}

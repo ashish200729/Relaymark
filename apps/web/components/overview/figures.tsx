@@ -41,7 +41,7 @@ function Figure({ label, value, unit, href, icon, color }: FigureProps) {
 export function Figures({ deliveries, events }: { deliveries: DeliveryCounts; events: number }) {
   return (
     <dl aria-label="Deliveries and events" className="grid grid-cols-2 overflow-hidden rounded-2xl border md:grid-cols-5">
-      <Figure color="text-attention" href="/dashboard/needs-you" icon="alert" label="Need you" unit="delivery" value={deliveries.needsYou} />
+      <Figure color="text-attention" href="/dashboard/needs-you" icon="alert" label="Needs you" unit="delivery" value={deliveries.needsYou} />
       <Figure color="text-waiting" href="/dashboard/incidents" icon="retry" label="Retrying" unit="delivery" value={deliveries.retrying} />
       <Figure href="/dashboard/events?status=waiting" icon="clock" label="Waiting" unit="delivery" value={deliveries.waiting} />
       <Figure href="/dashboard/events?status=delivered" icon="check" label="Delivered in 24 hours" unit="delivery" value={deliveries.delivered} />

@@ -1,4 +1,5 @@
 import type { AttemptResult } from "./connections.ts";
+import type { NextTries } from "./events.ts";
 
 // One outage of one destination. "active" while the last thing the destination
 // did was to fail, and "recovering" once it accepts events again but some have
@@ -15,7 +16,7 @@ export interface IncidentReason {
 
 // Every number counts deliveries to this destination. One event is one delivery
 // here, because a destination gets each event once.
-export interface Incident {
+export interface Incident extends NextTries {
   id: string;
   status: IncidentStatus;
   // Empty once the destination is deleted.

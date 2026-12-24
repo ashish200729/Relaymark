@@ -1,7 +1,7 @@
 import { and, asc, count, countDistinct, desc, eq, gt, inArray, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./client.ts";
 import { canSendAgain, restartDeliveries } from "./deliveries.ts";
-import { isMine, matches, sourceName, type EventQuery } from "./events.ts";
+import { firstTries, isMine, matches, sourceName, type EventQuery } from "./events.ts";
 import type { Queue } from "./queue.ts";
 import { apps, deliveries, deliveryAttempts, events, projects, replays, sources } from "./schema.ts";
 
@@ -109,8 +109,10 @@ export async function readReplay(db: Database, ownerId: string, replayId?: strin
         sql`(${deliveries.state} = 'retrying' or (${deliveries.state} = 'delivering' and not ${isFirstTry})) and ${deliveries.appId} is not null`,
       ),
       needsYou: amountOf(sql`${deliveries.state} = 'failed' and ${deliveries.appId} is not null`),
+      ...firstTries,
     })
     .from(deliveries)
+    .leftJoin(apps, eq(apps.id, deliveries.appId))
     .where(eq(deliveries.replayId, found.id));
   return progress && { ...found, ...progress };
 }

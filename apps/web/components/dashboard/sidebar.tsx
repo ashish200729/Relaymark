@@ -140,7 +140,7 @@ function SidebarContent({ isClosed, order, onReorder, onSearch, onSignOut }: Con
   const { open } = useNotifications();
   const marks: Record<string, ComponentProps<typeof SidebarItem>["mark"]> = {
     "needs-you": { count: open.needsYou, label: formatCount(open.needsYou, "delivery", "deliveries"), tone: "attention" },
-    incidents: { count: open.incidents, label: `${formatNumber(open.incidents)} active`, tone: "waiting" },
+    incidents: { count: open.incidents, label: `${formatNumber(open.incidents)} open`, tone: "waiting" },
   };
   const isCurrent = (href: string) => (href === "/dashboard" ? pathname === href : pathname.startsWith(href));
 

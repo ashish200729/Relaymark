@@ -27,7 +27,7 @@ import { RouteMark, statusWords } from "@/components/events/route-mark";
 import { Answers } from "@/components/incidents/answers";
 import { Recovery } from "@/components/incidents/recovery";
 import { Story } from "@/components/incidents/story";
-import { incidentWords } from "@/components/incidents/words";
+import { describeState } from "@/components/incidents/words";
 import { NotificationList } from "@/components/notifications/list";
 import { HealthTable } from "@/components/overview/destination-health";
 import { Figures } from "@/components/overview/figures";
@@ -101,6 +101,8 @@ const incident: IncidentDetails = {
   needsYou: 4,
   customers: 61,
   isSimulated: false,
+  nextAttemptAt: null,
+  triesUntil: null,
   reason: reasons[0] ?? null,
   reasons,
   steps: [
@@ -136,6 +138,9 @@ const openIncident: OpenIncident = {
   affected: 27,
   waiting: 12,
   needsYou: 4,
+  reason: reasons[1] ?? null,
+  nextAttemptAt: "2026-12-22T20:49:00Z",
+  triesUntil: "2026-12-23T20:10:00Z",
   isSimulated: false,
 };
 const openIncidents: OpenIncident[] = [
@@ -214,7 +219,7 @@ function Project() {
           <Figures deliveries={{ needsYou: 4, retrying: 12, waiting: 1, delivered: 385 }} events={240} />
         </div>
       </Example>
-      <Example title="Active incidents" note="The most urgent one first.">
+      <Example title="Open incidents" note="The most urgent one first.">
         <div className="rounded-2xl bg-card">
           <OpenIncidents items={openIncidents} />
         </div>
@@ -243,7 +248,7 @@ function Project() {
         <ul className="flex flex-wrap gap-x-8 gap-y-3">
           {INCIDENT_STATUSES.map((status) => (
             <li key={status}>
-              <State {...incidentWords[status]} />
+              <State {...describeState({ status, needsYou: 0 })} />
             </li>
           ))}
         </ul>

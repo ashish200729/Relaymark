@@ -19,7 +19,9 @@ async function endRetries(sourceId: string): Promise<void> {
   const { db, close } = createDatabase({ url: process.env.BROWSER_TEST_DATABASE_URL ?? "", onConnectionError: () => {} });
   const mine = "select d.id from deliveries d join events e on e.id = d.event_id where e.source_id = $1 and d.state = 'retrying'";
   await db.$client.query(`update deliveries set first_attempt_at = now() - interval '4 days' where id in (${mine})`, [sourceId]);
-  await db.$client.query(`update pgboss.job set start_after = now() where state = 'created' and (data ->> 'deliveryId')::uuid in (${mine})`, [sourceId]);
+  // Not one that failed only just now: its time is not over yet, so it would get a try too many.
+  const isOver = `${mine} and d.first_attempt_at < now() - interval '3 days'`;
+  await db.$client.query(`update pgboss.job set start_after = now() where state = 'created' and (data ->> 'deliveryId')::uuid in (${isOver})`, [sourceId]);
   await close();
 }
 
@@ -55,13 +57,13 @@ test("one event is resent from its details, and its history stays", async ({ pag
 
   await test.step("it fails again, and is retried from the beginning", async () => {
     await page.getByRole("button", { name: "Resend: Test app" }).click();
-    await expect(place(page, "Test app")).toContainText(/3 tries, next at .+ Keeps trying until/);
+    await expect(place(page, "Test app")).toContainText(/Next try at .+ Relaymark keeps trying until/);
     await expect(place(page, "Test app")).toContainText("Try 3, resent by hand");
   });
 
   await test.step("once the app works, nobody has to wait for the next try", async () => {
     await behave("works");
-    await page.getByRole("button", { name: "Try now: Test app" }).click();
+    await page.getByRole("button", { name: "Resend: Test app" }).click();
     await expect(place(page, "Test app")).toContainText("4 tries, answered in");
     await expect(place(page, "Test app").getByRole("button")).toHaveCount(0);
   });
@@ -141,7 +143,7 @@ test("what needs someone shows its reason, and can be resent one by one or toget
   const { appId, behave } = await openShop(person, request, 3);
   await page.goto("/dashboard/needs-you");
   await expect(headline(page)).toHaveText("3 deliveries need you.");
-  const reasons = page.getByRole("region", { name: "What stopped it" });
+  const reasons = page.getByRole("region", { name: "What stopped them" });
   await expect(reasons).toContainText("500 Internal Server Error");
   await expect(reasons).toContainText("Its log for that time says what.");
   await expect(reasons.getByRole("link", { name: "See the incident" })).toHaveAttribute("href", /\/dashboard\/incidents\/[0-9a-f-]{36}$/);
@@ -167,6 +169,16 @@ test("what needs someone shows its reason, and can be resent one by one or toget
   await expect(headline(page)).toContainText("Nothing needs you.");
   await expect(bar(page).getByText("All 2 arrived")).toBeVisible();
   expect(await needsYou(person)).toBe(0);
+});
+
+test("after a resend that fails again, it says how long Relaymark goes on by itself", async ({ page, person, request }) => {
+  await openShop(person, request, 3);
+  await page.goto("/dashboard/needs-you");
+  await page.getByRole("button", { name: "Resend 3 deliveries to Test app" }).click();
+  const dialog = page.getByRole("dialog", { name: "Resend 3 deliveries?" });
+  await expect(dialog).toContainText("If one fails again, Relaymark keeps trying for 1 day, and needs you only after that.");
+  await dialog.getByRole("button", { name: "Resend 3" }).click();
+  await expect(bar(page)).toContainText(/All 3 failed again\. Next try at .+ Relaymark keeps trying until .+, and needs you only after that\./);
 });
 
 test("events can be narrowed to the hours of an outage, and a link keeps them", async ({ page, person, request }) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { checkAppUrl, checkName, RETRY_HOURS, type Destination } from "@relaymark/shared";
+import { checkAppUrl, checkName, RETRY_HOURS, type Destination, type RetryHours } from "@relaymark/shared";
 import { use, useState } from "react";
 import { HealthSummary, useDestinationHealth } from "@/components/overview/destination-health";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/checkbox";
 import { FailureAlert } from "@/components/ui/failure-alert";
 import { RowsSkeleton } from "@/components/ui/feedback";
 import { Segmented } from "@/components/ui/segmented";
-import { formatCount, formatNames } from "@/lib/format";
+import { formatHours, formatNames } from "@/lib/format";
 import type { RequestFailure } from "@/lib/send-request";
 import { SimulatedTag } from "@/components/events/simulated-tag";
 import { BehaviourChoice } from "./behaviour-choice";
@@ -27,10 +27,9 @@ import { useInstantSave } from "./use-save";
 import type { DashboardSource } from "./workspace/types";
 import { useWorkspace } from "./workspace/workspace";
 
-const retryOptions = RETRY_HOURS.map((hours) => ({
-  value: String(hours),
-  label: hours < 24 ? formatCount(hours, "hour") : formatCount(hours / 24, "day"),
-}));
+const retryOptions = RETRY_HOURS.map((hours) => ({ value: String(hours), label: formatHours(hours) }));
+// How many tries fit in each. Longer waits are a little random, so it is about this many.
+const tries: Record<string, number> = { 1: 8, 24: 20, 72: 44 } satisfies Record<RetryHours, number>;
 
 // The rest of the sentence that starts with its name, and what to do next.
 function describe({ id, url, isEnabled }: Destination, sources: DashboardSource[]): { rest: string; advice: string } {
@@ -58,8 +57,10 @@ function DestinationDetails({ destination }: { destination: Destination }) {
   const [isEnabled, setIsEnabled] = useInstantSave(destination.isEnabled, (next) => save({ isEnabled: next }));
   const [retryHours, setRetryHours] = useInstantSave(String(destination.retryHours), (next) => save({ retryHours: Number(next) }));
   const { rest, advice } = describe({ ...destination, isEnabled }, sources);
-  // What the playground sends is only for test apps.
-  const possible = sources.filter(({ isSimulated }) => url === null || !isSimulated);
+  // What the playground sends is only for its test apps. One that was connected when
+  // the page opened stays, so a switch does not go away under someone's hand.
+  const [isOfPlayground] = useState(() => getPlaygroundApps(sources, [destination]).length > 0);
+  const possible = sources.filter(({ isSimulated }) => isOfPlayground || !isSimulated);
 
   async function runTest() {
     const { failure: problem } = await test(destination);
@@ -138,7 +139,9 @@ function DestinationDetails({ destination }: { destination: Destination }) {
         title="Recovery"
       >
         <Segmented isWide label="Keep trying for" onChange={setRetryHours} options={retryOptions} value={retryHours} />
-        <p className="mt-2 text-ui text-muted-foreground">We try again after 10 seconds, 30 seconds, 1 minute and 5 minutes, and then less and less often.</p>
+        <p className="mt-2 text-ui text-pretty text-muted-foreground">
+          About {tries[retryHours]} tries: again after 10 seconds, 30 seconds, 1 minute and 5 minutes, then less and less often, down to every 2 hours. Resending an event starts this again.
+        </p>
       </Section>
       <Section note="Shown wherever its events are." title="Name">
         <SavedField check={checkName} hidesLabel label="Name" save={(next) => save({ name: next })} saved={name} />

@@ -11,6 +11,7 @@ import {
   type DestinationHealthRow,
   type EventQuery,
   type EventRow,
+  type IncidentRow,
 } from "@relaymark/db";
 import {
   COLUMN_MS,
@@ -22,6 +23,8 @@ import {
   type DestinationHealth,
   type EventDetails,
   type EventPage,
+  type IncidentReason,
+  type NextTries,
   type OutcomeCounts,
   type Overview,
   type SavedEvent,
@@ -73,6 +76,16 @@ const describeHealth = ({ answers, last, ...counts }: DestinationHealthRow): Des
   };
 };
 
+export const describeReason = ({ status, body, error, deliveries }: IncidentRow["reasons"][number]): IncidentReason => ({
+  result: status === null ? { kind: "no-response", reason: error ?? "" } : { kind: "response", status, body: body ?? "" },
+  deliveries,
+});
+
+export const describeTries = ({ nextAttemptAt, triesUntil }: { nextAttemptAt: Date | null; triesUntil: Date | null }): NextTries => ({
+  nextAttemptAt: nextAttemptAt?.toISOString() ?? null,
+  triesUntil: triesUntil?.toISOString() ?? null,
+});
+
 // The day ends on the next half hour, so its columns stay where they are.
 const getDayStart = () => new Date((Math.ceil(Date.now() / COLUMN_MS) - DAY_COLUMNS) * COLUMN_MS);
 
@@ -106,8 +119,7 @@ export function createEventsService({ db }: { db: Database }) {
           app,
           status,
           attempts: attempts.map((attempt, index) => describeAttempt(attempt, attempts[index - 1])),
-          nextAttemptAt: nextAttemptAt?.toISOString() ?? null,
-          triesUntil: triesUntil?.toISOString() ?? null,
+          ...describeTries({ nextAttemptAt, triesUntil }),
         })),
         related: related.map(describeEvent),
       };
@@ -142,7 +154,7 @@ export function createEventsService({ db }: { db: Database }) {
         },
         destinations: destinations.map(describeHealth),
         incidents: {
-          items: incidents.rows.map(({ id, destination, startedAt, acceptedAt, affected, waiting, needsYou, isSimulated }) => ({
+          items: incidents.rows.map(({ id, destination, startedAt, acceptedAt, affected, waiting, needsYou, isSimulated, reason, nextAttemptAt, triesUntil }) => ({
             id,
             status: acceptedAt ? "recovering" : "active",
             destination,
@@ -151,6 +163,8 @@ export function createEventsService({ db }: { db: Database }) {
             waiting,
             needsYou,
             isSimulated,
+            reason: reason ? describeReason(reason) : null,
+            ...describeTries({ nextAttemptAt, triesUntil }),
           })),
           total: incidents.total,
         },

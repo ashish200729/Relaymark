@@ -87,8 +87,7 @@ test("events can be searched and filtered, and a link keeps the filters", async 
   await expect(rows).toContainText("stock.changed");
 
   await page.goto("/dashboard");
-  await expect(headline(page)).toHaveText("3 deliveries are on the way. Nothing needs you yet.");
-  await expect(page.getByText("Shop app did not accept everything.")).toBeVisible();
+  await expect(headline(page)).toHaveText("Shop app did not accept 3 deliveries. Nothing needs you yet.");
 });
 
 test("an app that is down gets its events by itself once it is back", async ({ page, person, request }) => {
@@ -100,8 +99,8 @@ test("an app that is down gets its events by itself once it is back", async ({ p
 
   await page.goto(`/dashboard/events?event=${answer.id}`);
   const place = page.getByRole("region", { name: "Where it goes" }).getByRole("listitem").first();
-  await expect(place).toContainText(/1 try, next at .+ Keeps trying until/, { timeout: 10_000 });
-  await expect(place).toContainText("Try 2 is planned");
+  await expect(place).toContainText(/Next try at .+ Relaymark keeps trying until .+, and needs you only after that\./, { timeout: 10_000 });
+  await expect(place).toContainText("The first try");
   await expect(place).toContainText("It closed the connection without answering");
 
   // Only the app changes. The page stays open, and nobody sends anything again.
@@ -125,7 +124,7 @@ test("a disabled destination keeps what was on its way, and says so", async ({ p
 
   await person.request("PATCH", `destinations/${appId}`, { isEnabled: false, behaviour: "works" });
   await expect(place).toContainText("Paused, because this destination is disabled", { timeout: 10_000 });
-  await expect(place).not.toContainText("planned");
+  await expect(place).not.toContainText("Next try");
   await person.request("PATCH", `destinations/${appId}`, { isEnabled: true });
   await expect(place).toContainText("Delivered", { timeout: 30_000 });
 });
@@ -165,5 +164,5 @@ test("events outlive the source and destination they came through", async ({ pag
   const place = page.getByRole("region", { name: "Where it goes" }).getByRole("listitem").first();
   await expect(place).toContainText("Shop app");
   await expect(place).toContainText("Not sent");
-  await expect(place).not.toContainText("planned");
+  await expect(place).not.toContainText("Next try");
 });

@@ -4,7 +4,7 @@ import type { IncidentDetails } from "@relaymark/shared";
 import { useState, type PointerEvent, type ReactNode } from "react";
 import { Time } from "@/components/ui/time";
 import { cx } from "@/lib/cx";
-import { formatDuration, formatNumber } from "@/lib/format";
+import { formatCount, formatDuration, formatNumber } from "@/lib/format";
 import { getMissing } from "./words";
 
 type Progress = IncidentDetails["progress"];
@@ -70,8 +70,8 @@ function RecoveryLine({ progress, acceptedAt, waiting, needsYou }: Pick<Incident
     <div className="border-t px-4 pt-5 pb-5 sm:px-6">
       <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
         <Key mark="h-0.5 bg-foreground">Failed</Key>
-        <Key mark="h-2 rounded-xs bg-control/45">Arrived since</Key>
-        <Key mark="h-2 rounded-xs border border-border-strong bg-muted">Missing at that moment</Key>
+        <Key mark="h-2 rounded-xs bg-control/45">Arrived</Key>
+        <Key mark="h-2 rounded-xs border border-border-strong bg-muted">Missing</Key>
         {acceptedAt && (
           <Key mark="h-3 w-0! border-l border-dashed border-foreground">
             <span>
@@ -119,9 +119,9 @@ function RecoveryLine({ progress, acceptedAt, waiting, needsYou }: Pick<Incident
               <Time iso={new Date(start + (pointed / 100) * length).toISOString()} isShort={isShort} near={first.at} />
             </p>
             <dl className="mt-1.5 grid grid-cols-[1fr_auto] gap-y-1 text-soft-foreground tabular-nums [&_dd]:text-right">
-              <dt>Failed so far</dt>
+              <dt>Failed</dt>
               <dd>{formatNumber(shown.affected)}</dd>
-              <dt>Arrived since</dt>
+              <dt>Arrived</dt>
               <dd>{formatNumber(shown.recovered)}</dd>
               <dt>Missing</dt>
               <dd>{formatNumber(shown.affected - shown.recovered)}</dd>
@@ -137,33 +137,39 @@ function RecoveryLine({ progress, acceptedAt, waiting, needsYou }: Pick<Incident
   );
 }
 
-function Figure({ label, value, className }: { label: string; value: number; className?: string }) {
+function Figure({ label, value, note, className }: { label: string; value: number; note?: string; className?: string }) {
   return (
     <div className="flex flex-col justify-between border-t px-4 py-4 first:col-span-2 first:border-t-0 even:border-r sm:px-6 md:border-t-0 md:border-r md:first:col-span-1 md:last:border-r-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className={cx("mt-1 text-2xl font-medium tracking-[-0.02em] tabular-nums", value > 0 && className)}>{formatNumber(value)}</dd>
+      <dd className="mt-1 flex flex-wrap items-baseline gap-x-1.5 tabular-nums">
+        <span className={cx("text-2xl font-medium tracking-[-0.02em]", value > 0 && className)}>{formatNumber(value)}</span>
+        {note && <span className="text-xs text-muted-foreground">{note}</span>}
+      </dd>
     </div>
   );
 }
 
 // What failed, what came back by itself or because of someone, and what did not.
 export function Recovery({ incident }: { incident: IncidentDetails }) {
-  const { status, affected, recoveredAutomatically, recoveredManually, waiting, needsYou, progress } = incident;
+  const { status, affected, recoveredAutomatically, recoveredManually, waiting, needsYou, customers, progress } = incident;
+  // Not every event says who it is about.
+  const about = customers > 0 ? `from ${formatCount(customers, "customer")}` : undefined;
   return (
     <section aria-label="Recovery" className="mt-9 rounded-2xl border">
       <dl className="grid grid-cols-2 md:grid-cols-5">
-        <Figure label={affected === 1 ? "Event affected" : "Events affected"} value={affected} />
+        <Figure label={affected === 1 ? "Event affected" : "Events affected"} note={about} value={affected} />
         <Figure label="Recovered automatically" value={recoveredAutomatically} />
         <Figure label="Recovered by resending" value={recoveredManually} />
-        <Figure className="text-waiting" label="Waiting" value={waiting} />
+        <Figure className="text-waiting" label="Retrying" value={waiting} />
         {status === "closed" ? (
           <Figure label="Never arrived" value={getMissing(incident)} />
         ) : (
           <Figure className="text-attention" label="Needs you" value={needsYou} />
         )}
       </dl>
-      {/* One event is a dot, not a line. What happened to it is told below. */}
-      {affected > 1 && progress.length > 1 && <RecoveryLine {...incident} />}
+      {/* Until something comes back it would be a full box, which only repeats the
+          number. And one event is a dot, not a line. */}
+      {affected > 1 && progress.length > 1 && affected > getMissing(incident) && <RecoveryLine {...incident} />}
     </section>
   );
 }

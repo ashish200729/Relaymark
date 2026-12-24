@@ -52,7 +52,7 @@ export function HealthSummary({ health }: { health: DestinationHealth | undefine
   }
   const facts = [
     { label: "Accepted", value: formatAccepted(health), note: describeTries(health) },
-    { label: "Typical answer", value: health.typicalMs === null ? "None" : formatDuration(health.typicalMs), note: health.typicalMs === null ? "it never answered" : "half came faster" },
+    { label: "Answer time", value: health.typicalMs === null ? "None" : formatDuration(health.typicalMs), note: health.typicalMs === null ? "it never answered" : "typical" },
   ];
   return (
     <div className="flex flex-col gap-3">
@@ -86,7 +86,7 @@ export function HealthTable({ destinations, health }: HealthTableProps) {
           <tr>
             <Th className="pl-4 sm:pl-5">Destination</Th>
             <Th className="w-28 @2xl:w-48">Accepted</Th>
-            <Th className="hidden w-36 @2xl:table-cell">Typical answer</Th>
+            <Th className="hidden w-36 @2xl:table-cell">Answer time</Th>
             <Th className="hidden w-64 pr-5 @2xl:table-cell">Last answer</Th>
           </tr>
         </thead>

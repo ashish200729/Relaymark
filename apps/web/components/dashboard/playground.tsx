@@ -115,8 +115,8 @@ export function Playground() {
   return (
     <>
       <Intro rest="Then bring it back." title="Break something on purpose.">
-        Send made-up events to two test apps, choose how each app answers, and watch what Relaymark does. Everything in between
-        is real: the addresses, the signatures, the queue and the retries. Nothing goes to your own apps.
+        Send made-up events to two test apps, and watch what Relaymark does when one fails. Only the events and the apps are made up. Nothing
+        goes to your own apps.
       </Intro>
       {apps.length === 0 ? (
         <div className="mt-9">
