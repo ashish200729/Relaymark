@@ -196,8 +196,8 @@ export function EventList() {
       status: filter === "needs-you" ? "needs-you" : filter === "waiting" ? "retrying" : undefined,
     },
   };
-  const isSelecting = selected === "all" || selectedEvents.length > 0;
-  const matching = useMatching(isSelecting ? everything : undefined);
+  const matching = useMatching(selected === "all" || selectedEvents.length > 0 ? everything : undefined);
+  const isSelecting = selected === "all" ? matching > 0 : selectedEvents.length > 0;
 
   const openedId = read("event");
   // The last one stays while the panel slides away.
