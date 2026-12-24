@@ -5,6 +5,21 @@ export {
   WEB_SECRET_HEADER,
   type User,
 } from "./auth.ts";
+export {
+  DEFAULT_RETRY_HOURS,
+  MAX_DESTINATIONS,
+  MAX_SOURCES,
+  RETRY_HOURS,
+  TEST_APP_BEHAVIOURS,
+  type Added,
+  type AttemptResult,
+  type ConnectedSource,
+  type Connections,
+  type Destination,
+  type RetryHours,
+  type TestAppBehaviour,
+  type TestResult,
+} from "./connections.ts";
 export { parseEnv } from "./env.ts";
 export { describeError, type ErrorCode, type ErrorResponse } from "./errors.ts";
 export {

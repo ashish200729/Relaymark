@@ -7,18 +7,13 @@ import {
   type Database,
   type SourceChanges,
 } from "@relaymark/db";
-import {
-  checkSecret,
-  needsSecret,
-  SOURCE_KINDS,
-  type App,
-  type Setup,
-} from "@relaymark/shared";
+import { needsSecret, SOURCE_KINDS, type App, type Setup } from "@relaymark/shared";
 import { receiveSampleEvent } from "../demo/sample-check.ts";
 import { RequestError } from "../lib/request-error.ts";
 import type { SecretBox } from "./secret-box.ts";
+import { describeSource, lockSecret } from "./sources.ts";
 
-const noProject = () => new RequestError("not-found", "Create a project first.");
+const outOfOrder = () => new RequestError("not-found", "This step of setup is not open.");
 const noSource = () => new RequestError("not-found", "This source does not exist.");
 
 export interface SetupOptions {
@@ -35,15 +30,9 @@ export function createSetupService({ db, webUrl, secretBox }: SetupOptions) {
     const inOrder = sources.toSorted((a, b) => SOURCE_KINDS.indexOf(a.kind) - SOURCE_KINDS.indexOf(b.kind));
     return {
       project: project && { name: project.name },
-      sources: inOrder.map(({ id, kind, name, token, secret, connectedAt }) => ({
-        id,
-        kind,
-        name,
-        address: new URL(`/in/${token}`, webUrl).href,
-        hasSecret: secret !== null,
-        isConnected: connectedAt !== null,
-      })),
+      sources: inOrder.map((source) => describeSource(source, webUrl)),
       app: app && { name: app.name, url: app.url },
+      isFinished: Boolean(project?.setupFinishedAt),
     };
   }
 
@@ -63,7 +52,7 @@ export function createSetupService({ db, webUrl, secretBox }: SetupOptions) {
     },
 
     async changeSources(ownerId: string, changes: SourceChanges): Promise<Setup> {
-      if (!(await changeSources(db, ownerId, changes))) throw noProject();
+      if (!(await changeSources(db, ownerId, changes))) throw outOfOrder();
       return read(ownerId);
     },
 
@@ -77,10 +66,7 @@ export function createSetupService({ db, webUrl, secretBox }: SetupOptions) {
     // A new secret has not been proved to work, so the source has to be checked again.
     async setSecret(ownerId: string, sourceId: string, secret: string): Promise<Setup> {
       const { kind } = await findSource(ownerId, sourceId);
-      const problem = needsSecret(kind) ? checkSecret(kind, secret) : "This source does not use a signing secret.";
-      if (problem) throw new RequestError("invalid-request", problem);
-
-      const locked = secretBox.lock(secret, sourceId);
+      const locked = lockSecret(secretBox, { id: sourceId, kind }, secret);
       if (!(await updateSource(db, ownerId, sourceId, { secret: locked, connectedAt: null }))) throw noSource();
       return read(ownerId);
     },
@@ -95,7 +81,7 @@ export function createSetupService({ db, webUrl, secretBox }: SetupOptions) {
     },
 
     async setApp(ownerId: string, app: App): Promise<Setup> {
-      if (!(await saveApp(db, ownerId, app))) throw noProject();
+      if (!(await saveApp(db, ownerId, app))) throw outOfOrder();
       return read(ownerId);
     },
   };

@@ -1,5 +1,5 @@
-import { SOURCE_KINDS } from "@relaymark/shared";
-import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { DEFAULT_RETRY_HOURS, SOURCE_KINDS, TEST_APP_BEHAVIOURS, type TestResult } from "@relaymark/shared";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -96,6 +96,8 @@ export const projects = pgTable("projects", {
     .unique()
     .references(() => users.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
+  // Once set, deleting every source or app does not send anyone back to setup.
+  setupFinishedAt: time("setup_finished_at"),
   createdAt: time("created_at").notNull().defaultNow(),
 });
 
@@ -108,7 +110,7 @@ export const sources = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     kind: text("kind", { enum: SOURCE_KINDS }).notNull(),
-    // Only a custom source needs one. The others are known by their kind.
+    // A custom source needs one. The others can do with the name of their kind.
     name: text("name"),
     // The private part of the address this service sends to.
     token: text("token").notNull().unique(),
@@ -116,6 +118,7 @@ export const sources = pgTable(
     secret: text("secret"),
     // When its first event arrived.
     connectedAt: time("connected_at"),
+    isEnabled: boolean("is_enabled").notNull().default(true),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (table) => [index("sources_project_id_idx").on(table.projectId)],
@@ -131,7 +134,29 @@ export const apps = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     url: text("url"),
+    isEnabled: boolean("is_enabled").notNull().default(true),
+    // How long an event that fails is tried again before someone has to look.
+    retryHours: integer("retry_hours").notNull().default(DEFAULT_RETRY_HOURS),
+    // What our test app does with an event. Not used by an app with a URL.
+    behaviour: text("behaviour", { enum: TEST_APP_BEHAVIOURS }).notNull().default("works"),
+    // What came back the last time someone tried this address.
+    lastTest: jsonb("last_test").$type<TestResult>(),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (table) => [index("apps_project_id_idx").on(table.projectId)],
+);
+
+// Which apps get the events of which source. Both belong to the same project,
+// which the queries check.
+export const routes = pgTable(
+  "routes",
+  {
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => sources.id, { onDelete: "cascade" }),
+    appId: uuid("app_id")
+      .notNull()
+      .references(() => apps.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.sourceId, table.appId] }), index("routes_app_id_idx").on(table.appId)],
 );

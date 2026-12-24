@@ -7,6 +7,7 @@ const statusCodes: Record<ErrorCode, number> = {
   forbidden: 403,
   "not-found": 404,
   "email-taken": 409,
+  "limit-reached": 409,
   "leaked-password": 422,
   "too-many-tries": 429,
   "server-error": 500,

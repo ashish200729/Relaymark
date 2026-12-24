@@ -7,6 +7,7 @@ export type ErrorCode =
   | "email-taken"
   | "leaked-password"
   | "too-many-tries"
+  | "limit-reached"
   | "server-error";
 
 // What the API answers whenever a request fails, whatever the reason. The code

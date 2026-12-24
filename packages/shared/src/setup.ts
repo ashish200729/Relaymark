@@ -23,26 +23,28 @@ export interface Setup {
   project: { name: string } | null;
   sources: Source[];
   app: App | null;
+  isFinished: boolean;
 }
 
 export type SetupPage = "project" | "sources" | "connect" | "app";
 export type SetupStep = Exclude<SetupPage, "app"> | "done";
 
 // Worked out from what is saved, so there is no separate record of progress
-// that could disagree with it.
-export function getSetupStep({ project, sources, app }: Setup): SetupStep {
+// that could disagree with it. Having finished is the one thing that is saved:
+// someone who later deletes every source still belongs on the dashboard.
+export function getSetupStep({ project, sources, isFinished }: Setup): SetupStep {
+  if (isFinished) return "done";
   if (!project) return "project";
-  if (sources.length === 0) return "sources";
-  return app ? "done" : "connect";
+  return sources.length === 0 ? "sources" : "connect";
 }
 
-// The setup pages that make sense at each step. Someone who has finished can
-// still come back to connect a source or correct the app.
+// The setup pages that make sense at each step. After setup, everything is
+// changed on the dashboard.
 export const openPages: Record<SetupStep, readonly SetupPage[]> = {
   project: ["project"],
   sources: ["project", "sources"],
   connect: ["project", "sources", "connect", "app"],
-  done: ["connect", "app"],
+  done: [],
 };
 
 // The rules for what people type. The web app uses them to help, and the API to

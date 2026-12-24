@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { createTestDatabase } from "@relaymark/db/testing";
-import type { ErrorResponse, Setup, User } from "@relaymark/shared";
 import { createSecretBox } from "../src/services/secret-box.ts";
-import { buildTestApp, WEB_URL } from "./build-test-app.ts";
+import { buildTestApp } from "./build-test-app.ts";
+import { assertRefused, createPerson, type Person } from "./person.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let app: ReturnType<typeof buildTestApp>;
@@ -14,33 +14,7 @@ before(async () => {
 });
 after(() => database.close());
 
-let visitors = 0;
-
-// Someone who has just signed up, and the requests they can make.
-async function newPerson() {
-  const signUp = await app.inject({
-    method: "POST",
-    url: "/api/auth/sign-up/email",
-    headers: { origin: WEB_URL },
-    remoteAddress: `203.0.113.${++visitors}`,
-    body: { email: `riya-${randomUUID()}@example.com`, password: "violet kettle under the stairs" },
-  });
-  assert.equal(signUp.statusCode, 200, signUp.body);
-  const cookie = signUp.cookies.map(({ name, value }) => `${name}=${encodeURIComponent(value)}`).join("; ");
-
-  const send = (method: "PUT" | "PATCH" | "POST", path: string, body: object = {}, headers = {}) =>
-    app.inject({ method, url: `/api/setup/${path}`, headers: { origin: WEB_URL, cookie, ...headers }, body });
-  const save = async (method: "PUT" | "PATCH" | "POST", path: string, body?: object) => {
-    const response = await send(method, path, body);
-    assert.equal(response.statusCode, 200, response.body);
-    return response.json<Setup>();
-  };
-  const read = async () => (await app.inject({ url: "/api/setup", headers: { cookie } })).json<Setup>();
-  const readStep = async () => (await app.inject({ url: "/api/me", headers: { cookie } })).json<User>().setupStep;
-  return { send, save, read, readStep };
-}
-
-type Person = Awaited<ReturnType<typeof newPerson>>;
+const newPerson = () => createPerson(app);
 
 async function findSource(person: Person, kind: string) {
   const source = (await person.read()).sources.find((each) => each.kind === kind);
@@ -48,15 +22,9 @@ async function findSource(person: Person, kind: string) {
   return source;
 }
 
-const assertRefused = async (response: ReturnType<Person["send"]>, statusCode: number) => {
-  const { statusCode: actual, body } = await response;
-  assert.equal(actual, statusCode, body);
-  assert.ok((JSON.parse(body) as ErrorResponse).error.message);
-};
-
 test("setup goes from nothing to done, and remembers where someone stopped", async () => {
   const person = await newPerson();
-  assert.deepEqual(await person.read(), { project: null, sources: [], app: null });
+  assert.deepEqual(await person.read(), { project: null, sources: [], app: null, isFinished: false });
   assert.equal(await person.readStep(), "project");
 
   await person.save("PUT", "project", { name: "  Juniper Goods  " });
@@ -78,6 +46,17 @@ test("steps cannot be done out of order", async () => {
   const person = await newPerson();
   await assertRefused(person.send("PATCH", "sources", { add: ["stripe"], remove: [] }), 404);
   await assertRefused(person.send("PUT", "app", { name: "Shop app", url: null }), 404);
+
+  await person.save("PUT", "project", { name: "Juniper Goods" });
+  await assertRefused(person.send("PUT", "app", { name: "Shop app", url: null }), 404);
+  assert.equal(await person.readStep(), "sources");
+});
+
+test("a setup tab left open cannot remove sources once setup is finished", async () => {
+  const person = await newPerson();
+  await person.finishSetup(["stripe"]);
+  await assertRefused(person.send("PATCH", "sources", { add: [], remove: ["stripe"] }), 404);
+  assert.equal((await person.read()).sources.length, 1);
 });
 
 test("saving twice at the same moment adds nothing twice", async () => {
@@ -193,6 +172,7 @@ test("details that cannot work are refused", async () => {
     await assertRefused(person.send("PUT", "project", { name }), 400);
   }
   await person.save("PUT", "project", { name: "Juniper Goods" });
+  await person.save("PATCH", "sources", { add: ["stripe"], remove: [] });
   for (const add of [["paypal"], "stripe", undefined]) {
     await assertRefused(person.send("PATCH", "sources", { add, remove: [] }), 400);
   }

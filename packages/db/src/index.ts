@@ -1,5 +1,17 @@
 export { createDatabase, type Database } from "./client.ts";
 export {
+  addApp,
+  addSource,
+  deleteApp,
+  deleteSource,
+  readConnections,
+  saveTest,
+  setRoute,
+  updateApp,
+  type AppRow,
+  type SourceRow,
+} from "./connections.ts";
+export {
   HEARTBEAT_INTERVAL_MS,
   readWorkerStatus,
   recordHeartbeat,
