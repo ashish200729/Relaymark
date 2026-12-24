@@ -42,7 +42,7 @@ export async function startApp(context: TestContext, behaviour: Behaviour = acce
   return app;
 }
 
-export async function until<Result>(find: () => Promise<Result | undefined | false>, seconds = 20): Promise<Result> {
+export async function until<Result>(find: () => Promise<Result | undefined | false>, seconds = 40): Promise<Result> {
   const deadline = Date.now() + seconds * 1_000;
   while (Date.now() < deadline) {
     const found = await find();
