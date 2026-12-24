@@ -1,6 +1,7 @@
-import type { SourceKind } from "@relaymark/shared";
+import type { SourceKind } from "./setup.ts";
 
-// What the made-up events say. Every person and order here is invented.
+// Made-up events from a small shop, for the pages that show samples, the demo
+// project and the load test. Every person and order here is invented.
 const people = [
   "Maya Lindqvist", "Tomás Herrera", "Priya Nair", "Owen Gallagher", "Aiko Tanaka", "Lena Vogel", "Kwame Mensah",
   "Sofia Moretti", "Noah Bergström", "Zainab Yusuf", "Elliot Marsh", "Ines Carvalho", "Ravi Iyer", "Clara Dubois",
@@ -127,6 +128,7 @@ export function makeRefund(random: Random, order: Order): Moment {
 }
 
 export function makePlacedOrder(random: Random, order: Order): Moment {
+  const [firstName, lastName] = order.customer.split(" ");
   return {
     ...aboutOrder(order),
     kind: "shopify",
@@ -136,6 +138,7 @@ export function makePlacedOrder(random: Random, order: Order): Moment {
       id: 5_400_000_000 + order.number,
       name: `#${order.number}`,
       email: order.email,
+      customer: { first_name: firstName, last_name: lastName },
       currency: "USD",
       total_price: amount(order.total),
       financial_status: "paid",
@@ -172,6 +175,9 @@ export function makeShippedOrder(random: Random, order: Order): Moment {
     body: {
       id: 4_100_000_000 + order.number,
       order_id: 5_400_000_000 + order.number,
+      name: `#${order.number}.1`,
+      email: order.email,
+      destination: { name: order.customer, city: "Portland" },
       status: "success",
       tracking_company: "Sample Post",
       tracking_number: `SP${makeId(random, 10).toUpperCase()}`,
