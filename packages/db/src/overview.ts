@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { Database } from "./client.ts";
+import { firstTries } from "./events.ts";
 import { apps, deliveries, deliveryAttempts, events, incidents, projects } from "./schema.ts";
 
 // A delivery has no project of its own. It is reached through its app, so what
@@ -83,6 +84,7 @@ export async function readOpenIncidents(db: Database, ownerId: string, limit: nu
       needsYou,
       isSimulated: sql<boolean>`bool_and(${events.isSimulated})`,
       total: sql<number>`(count(*) over ())::int`,
+      ...firstTries,
     })
     .from(incidents)
     .innerJoin(apps, eq(apps.id, incidents.appId))

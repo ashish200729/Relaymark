@@ -12,9 +12,13 @@ import {
 } from "@relaymark/db";
 import type { AttentionGroup, AttentionItem, AttentionPage, Replay, ReplayPreview } from "@relaymark/shared";
 import { RequestError } from "../lib/request-error.ts";
-import { describeResult, kindNames } from "./events.ts";
+import { describeResult, describeTries, kindNames } from "./events.ts";
 
-const describeReplay = ({ at, ...replay }: ReplayRow): Replay => ({ ...replay, at: at.toISOString() });
+const describeReplay = ({ at, nextAttemptAt, triesUntil, ...replay }: ReplayRow): Replay => ({
+  ...replay,
+  ...describeTries({ nextAttemptAt, triesUntil }),
+  at: at.toISOString(),
+});
 
 function describeItem({ sourceName, receivedAt, lastAttemptAt, finishedAt, responseStatus, responseBody, error, ...item }: AttentionRow): AttentionItem {
   return {

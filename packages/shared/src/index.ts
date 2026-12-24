@@ -40,6 +40,7 @@ export {
   type EventDetails,
   type EventFilter,
   type EventPage,
+  type NextTries,
   type OpenIncident,
   type Outcome,
   type OutcomeCounts,

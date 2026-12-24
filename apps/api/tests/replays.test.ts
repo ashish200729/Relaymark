@@ -72,7 +72,17 @@ test("one delivery is sent again: the same one, only there, with its history and
   const { person, addEvent, start } = await newShop();
   const event = await addEvent("failed", "failed");
   const replay = await start({ deliveryIds: [event.shop] });
-  assert.deepEqual({ ...replay, id: "", at: "" }, { id: "", at: "", total: 1, waiting: 1, delivered: 0, retrying: 0, needsYou: 0 });
+  assert.deepEqual({ ...replay, id: "", at: "" }, {
+    id: "",
+    at: "",
+    total: 1,
+    waiting: 1,
+    delivered: 0,
+    retrying: 0,
+    needsYou: 0,
+    nextAttemptAt: null,
+    triesUntil: null,
+  });
 
   const [sent] = await readDeliveries([event.shop]);
   assert.deepEqual(
@@ -230,10 +240,13 @@ test("a replay says how far it is, and the last one of several is found again", 
 
   const states: State[] = ["delivered", "retrying", "failed", "delivering"];
   for (const [index, { shop }] of events.entries()) {
-    await database.db.update(schema.deliveries).set({ state: states[index], attempts: 4 }).where(eq(schema.deliveries.id, shop));
+    const nextAttemptAt = states[index] === "retrying" ? new Date("2026-12-20T09:00:00.000Z") : null;
+    await database.db.update(schema.deliveries).set({ state: states[index], attempts: 4, firstAttemptAt: OPENED, nextAttemptAt }).where(eq(schema.deliveries.id, shop));
   }
-  const { waiting, delivered, retrying, needsYou } = await person.load<Replay>(`replays/${id}`);
+  const { waiting, delivered, retrying, needsYou, nextAttemptAt, triesUntil } = await person.load<Replay>(`replays/${id}`);
   assert.deepEqual({ waiting, delivered, retrying, needsYou }, { waiting: 1, delivered: 1, retrying: 1, needsYou: 1 });
+  // One day, as its destination is set to.
+  assert.deepEqual([nextAttemptAt, triesUntil], ["2026-12-20T09:00:00.000Z", "2026-12-21T08:00:00.000Z"]);
 });
 
 test("what needs someone is listed with its reason, and grouped by destination", async () => {

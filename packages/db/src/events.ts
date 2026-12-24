@@ -7,7 +7,7 @@ import {
 } from "@relaymark/shared";
 import { and, asc, count, desc, eq, gte, inArray, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./client.ts";
-import { apps, deliveries, deliveryAttempts, events, projects, sources } from "./schema.ts";
+import { apps, deliveries, deliveryAttempts, events, OPEN_STATES, projects, sources } from "./schema.ts";
 
 // Every read starts here, so nobody can reach the events of someone else.
 export const isMine = (ownerId: string) =>
@@ -57,15 +57,24 @@ const listed = {
   isSimulated: events.isSimulated,
 };
 
+// Nothing is sent to an app that is disabled or gone, whatever was planned.
+const nextAttemptAt = sql`case when ${apps.isEnabled} then ${deliveries.nextAttemptAt} end`;
+const triesUntil = sql`${deliveries.firstAttemptAt} + make_interval(hours => ${apps.retryHours})`;
+
+// The same two for several deliveries at once: the first of each.
+export const firstTries = {
+  nextAttemptAt: sql<Date | null>`min(${nextAttemptAt})`.mapWith(deliveries.nextAttemptAt),
+  triesUntil: sql<Date | null>`min(${triesUntil}) filter (where ${deliveries.state} in ${OPEN_STATES} and ${apps.isEnabled})`.mapWith(deliveries.firstAttemptAt),
+};
+
 const listedDelivery = {
   id: deliveries.id,
   eventId: deliveries.eventId,
   destinationId: deliveries.appId,
   app: sql<string>`coalesce(${apps.name}, ${deliveries.appName})`,
   status: deliveryStatus,
-  // Nothing is sent to an app that is disabled or gone, whatever was planned.
-  nextAttemptAt: sql<Date | null>`case when ${apps.isEnabled} then ${deliveries.nextAttemptAt} end`.mapWith(deliveries.nextAttemptAt),
-  triesUntil: sql<Date | null>`${deliveries.firstAttemptAt} + make_interval(hours => ${apps.retryHours})`.mapWith(deliveries.firstAttemptAt),
+  nextAttemptAt: sql<Date | null>`${nextAttemptAt}`.mapWith(deliveries.nextAttemptAt),
+  triesUntil: sql<Date | null>`${triesUntil}`.mapWith(deliveries.firstAttemptAt),
 };
 
 const readDeliveries = (db: Database, eventIds: string[]) =>

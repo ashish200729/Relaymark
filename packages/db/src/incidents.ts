@@ -1,6 +1,7 @@
 import type { IncidentStatus } from "@relaymark/shared";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "./client.ts";
+import { firstTries } from "./events.ts";
 import { apps, deliveries, deliveryAttempts, events, incidents, OPEN_STATES, projects, replays } from "./schema.ts";
 import type { Transaction } from "./setup.ts";
 
@@ -46,9 +47,11 @@ const countDeliveries = (tx: Transaction, incidentIds: string[]) =>
       needsYou: amount(sql`${deliveries.state} = 'failed' and ${hasApp}`),
       customers: sql<number>`count(distinct ${events.customer})::int`,
       isSimulated: sql<boolean>`bool_and(${events.isSimulated})`,
+      ...firstTries,
     })
     .from(deliveries)
     .innerJoin(events, eq(events.id, deliveries.eventId))
+    .leftJoin(apps, eq(apps.id, deliveries.appId))
     .where(inArray(deliveries.incidentId, incidentIds))
     .groupBy(deliveries.incidentId);
 
@@ -92,6 +95,8 @@ const nothingCounted = {
   needsYou: 0,
   customers: 0,
   isSimulated: false,
+  nextAttemptAt: null,
+  triesUntil: null,
 };
 
 async function addNumbers<Row extends { id: string }>(tx: Transaction, rows: Row[]) {
