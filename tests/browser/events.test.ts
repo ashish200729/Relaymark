@@ -87,7 +87,7 @@ test("events can be searched and filtered, and a link keeps the filters", async 
   await expect(rows).toContainText("stock.changed");
 
   await page.goto("/dashboard");
-  await expect(headline(page)).toHaveText("3 events are on the way. Nothing needs you yet.");
+  await expect(headline(page)).toHaveText("3 deliveries are on the way. Nothing needs you yet.");
   await expect(page.getByText("Shop app did not accept everything.")).toBeVisible();
 });
 

@@ -53,6 +53,8 @@ export default async function startProduct(): Promise<() => Promise<void>> {
 
   if (existsSync(join(root, ".env.local"))) process.loadEnvFile(join(root, ".env.local"));
   const database = await createTestDatabase();
+  // For the few tests that have to make time pass.
+  process.env.BROWSER_TEST_DATABASE_URL = database.url;
   const running: ChildProcess[] = [];
   const stopAll = async () => {
     await Promise.all(running.map(stop));
