@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { schema } from "@relaymark/db";
 import { createTestDatabase } from "@relaymark/db/testing";
@@ -102,6 +102,15 @@ describe("delivering", { concurrency: true }, () => {
       assert.ok(waited >= 10_000 && waited < 30_000, String(waited));
     }
     assert.equal(app.arrived.length, 10);
+  });
+
+  // It is read in pieces, so this one does not end where a piece does.
+  test("a large event arrives whole", async (context) => {
+    const app = await startApp(context);
+    const shop = await createShop(context, database.db, [app.url]);
+    const body = randomBytes(3 * 1024 * 1024 + 7);
+    await inState(shop, await shop.receive(body), "delivered");
+    assert.ok(app.arrived[0]?.body.equals(body));
   });
 
   test("an app that hangs does not hold up one that works", async (context) => {

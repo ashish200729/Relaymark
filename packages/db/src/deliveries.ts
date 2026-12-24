@@ -78,21 +78,42 @@ async function planNext(
   return { state: "retrying", nextAttemptAt };
 }
 
-const readEvent = (tx: Transaction, eventId: string) =>
-  tx
+const PIECE_BYTES = 512 * 1024;
+
+// A large body in pieces. Postgres writes bytes as text on their way here, so all
+// of it at once takes five times its size in memory, and an event of 10 MB that
+// goes to ten destinations would stop a small worker.
+async function readBody(tx: Transaction, eventId: string, size: number): Promise<Buffer> {
+  const body = Buffer.alloc(size);
+  for (let start = 0; start < size; start += PIECE_BYTES) {
+    const [piece] = await tx
+      .select({ bytes: sql<Buffer>`substring(${events.body} from ${start + 1}::int for ${PIECE_BYTES}::int)` })
+      .from(events)
+      .where(eq(events.id, eventId));
+    piece?.bytes.copy(body, start);
+  }
+  return body;
+}
+
+async function readEvent(tx: Transaction, eventId: string) {
+  const [event] = await tx
     .select({
       id: events.id,
       kind: events.sourceKind,
       headers: events.headers,
-      body: events.body,
       sourceId: events.sourceId,
       secret: sources.secret,
+      size: sql<number>`octet_length(${events.body})`,
     })
     .from(events)
     .leftJoin(sources, eq(sources.id, events.sourceId))
     .where(eq(events.id, eventId));
+  if (!event) return undefined;
+  const { size, ...rest } = event;
+  return { ...rest, body: await readBody(tx, eventId, size) };
+}
 
-export type EventToSend = Awaited<ReturnType<typeof readEvent>>[number];
+export type EventToSend = NonNullable<Awaited<ReturnType<typeof readEvent>>>;
 
 export interface StartedAttempt {
   number: number;
@@ -124,7 +145,7 @@ export async function startAttempt(db: Database, queue: Queue, job: Job): Promis
       return undefined;
     }
 
-    const [event] = await readEvent(tx, delivery.eventId);
+    const event = await readEvent(tx, delivery.eventId);
     if (!event) return undefined;
     const number = delivery.attempts + 1;
     await setDelivery(tx, delivery.id, {
