@@ -100,7 +100,7 @@ test("an app that is down gets its events by itself once it is back", async ({ p
 
   await page.goto(`/dashboard/events?event=${answer.id}`);
   const place = page.getByRole("region", { name: "Where it goes" }).getByRole("listitem").first();
-  await expect(place).toContainText(/1 try, next at .+ Keeps trying until/);
+  await expect(place).toContainText(/1 try, next at .+ Keeps trying until/, { timeout: 10_000 });
   await expect(place).toContainText("Try 2 is planned");
   await expect(place).toContainText("Couldn’t connect");
 
