@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, gte, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { Database } from "./client.ts";
 import { firstTries } from "./events.ts";
+import { readReasons } from "./incidents.ts";
 import { apps, deliveries, deliveryAttempts, events, incidents, projects } from "./schema.ts";
 
 // A delivery has no project of its own. It is reached through its app, so what
@@ -94,5 +95,7 @@ export async function readOpenIncidents(db: Database, ownerId: string, limit: nu
     .groupBy(incidents.id, apps.id)
     .orderBy(sql`${needsYou} > 0 desc`, desc(incidents.startedAt), asc(incidents.id))
     .limit(limit);
-  return { rows, total: rows[0]?.total ?? 0 };
+  // The most common reason of each comes first.
+  const reasons = rows.length > 0 ? await readReasons(db, rows.map(({ id }) => id)) : [];
+  return { rows: rows.map((row) => ({ ...row, reason: reasons.find(({ incidentId }) => incidentId === row.id) })), total: rows[0]?.total ?? 0 };
 }

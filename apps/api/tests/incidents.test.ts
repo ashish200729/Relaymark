@@ -174,6 +174,7 @@ test("an incident says when the next try is, and until when nobody has to do any
   assert.equal((await list()).incidents[0]?.nextAttemptAt, nextAttemptAt);
   const { items } = (await person.load<Overview>("overview")).incidents;
   assert.deepEqual([items[0]?.nextAttemptAt, items[0]?.triesUntil], [nextAttemptAt, triesUntil]);
+  assert.deepEqual(items[0]?.reason, { result: down, deliveries: 3 });
 
   await person.change("PATCH", `destinations/${shop.id}`, { isEnabled: false });
   assert.equal((await readOnly()).nextAttemptAt, null, "nothing is sent to it now");

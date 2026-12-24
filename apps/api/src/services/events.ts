@@ -11,6 +11,7 @@ import {
   type DestinationHealthRow,
   type EventQuery,
   type EventRow,
+  type IncidentRow,
 } from "@relaymark/db";
 import {
   COLUMN_MS,
@@ -22,6 +23,7 @@ import {
   type DestinationHealth,
   type EventDetails,
   type EventPage,
+  type IncidentReason,
   type NextTries,
   type OutcomeCounts,
   type Overview,
@@ -73,6 +75,11 @@ const describeHealth = ({ answers, last, ...counts }: DestinationHealthRow): Des
     lastAnswer: result ? { at: last.startedAt.toISOString(), durationMs: last.durationMs, result } : null,
   };
 };
+
+export const describeReason = ({ status, body, error, deliveries }: IncidentRow["reasons"][number]): IncidentReason => ({
+  result: status === null ? { kind: "no-response", reason: error ?? "" } : { kind: "response", status, body: body ?? "" },
+  deliveries,
+});
 
 export const describeTries = ({ nextAttemptAt, triesUntil }: { nextAttemptAt: Date | null; triesUntil: Date | null }): NextTries => ({
   nextAttemptAt: nextAttemptAt?.toISOString() ?? null,
@@ -147,7 +154,7 @@ export function createEventsService({ db }: { db: Database }) {
         },
         destinations: destinations.map(describeHealth),
         incidents: {
-          items: incidents.rows.map(({ id, destination, startedAt, acceptedAt, affected, waiting, needsYou, isSimulated, nextAttemptAt, triesUntil }) => ({
+          items: incidents.rows.map(({ id, destination, startedAt, acceptedAt, affected, waiting, needsYou, isSimulated, reason, nextAttemptAt, triesUntil }) => ({
             id,
             status: acceptedAt ? "recovering" : "active",
             destination,
@@ -156,6 +163,7 @@ export function createEventsService({ db }: { db: Database }) {
             waiting,
             needsYou,
             isSimulated,
+            reason: reason ? describeReason(reason) : null,
             ...describeTries({ nextAttemptAt, triesUntil }),
           })),
           total: incidents.total,

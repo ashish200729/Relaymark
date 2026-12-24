@@ -140,7 +140,7 @@ export interface DestinationHealth extends DeliveryCounts {
 
 export type OpenIncident = Pick<
   Incident,
-  "id" | "status" | "destination" | "startedAt" | "affected" | "waiting" | "needsYou" | "isSimulated" | keyof NextTries
+  "id" | "status" | "destination" | "startedAt" | "affected" | "waiting" | "needsYou" | "isSimulated" | "reason" | keyof NextTries
 >;
 
 export interface Overview {

@@ -61,7 +61,7 @@ const wasAnswered = sql`${deliveryAttempts.durationMs} is not null`;
 
 // What the app answered, the most common first. Answers with the same status are
 // one reason, whatever was in them.
-async function readReasons(tx: Transaction, incidentIds: string[]) {
+export async function readReasons(tx: Pick<Database, "select">, incidentIds: string[]) {
   const reasons = tx
     .select({
       incidentId: deliveries.incidentId,

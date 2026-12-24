@@ -1,12 +1,7 @@
 import { listIncidents, readIncident, type Database, type IncidentRow } from "@relaymark/db";
-import { INCIDENTS_PER_PAGE, type Incident, type IncidentDetails, type IncidentPage, type IncidentReason, type IncidentStep } from "@relaymark/shared";
+import { INCIDENTS_PER_PAGE, type Incident, type IncidentDetails, type IncidentPage, type IncidentStep } from "@relaymark/shared";
 import { RequestError } from "../lib/request-error.ts";
-import { describeTries } from "./events.ts";
-
-const describeReason = ({ status, body, error, deliveries }: IncidentRow["reasons"][number]): IncidentReason => ({
-  result: status === null ? { kind: "no-response", reason: error ?? "" } : { kind: "response", status, body: body ?? "" },
-  deliveries,
-});
+import { describeReason, describeTries } from "./events.ts";
 
 const describeIncident = ({ reasons: [reason], startedAt, lastFailedAt, acceptedAt, resolvedAt, nextAttemptAt, triesUntil, ...row }: IncidentRow): Incident => ({
   ...row,
