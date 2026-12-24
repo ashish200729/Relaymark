@@ -65,7 +65,15 @@ async function findOrStartIncident(tx: Transaction, app: App, now: Date): Promis
 export async function recordFailure(tx: Transaction, delivery: Delivery, app: App, now: Date, hasGivenUp: boolean): Promise<void> {
   await takeTurns(tx, app.id);
   const incidentId = delivery.incidentId ?? (await findOrStartIncident(tx, app, now));
-  await tx.update(incidents).set({ lastFailedAt: now, acceptedAt: null }).where(eq(incidents.id, incidentId));
+  // The app may have accepted another event while this answer waited to be saved.
+  const at = sql`${now.toISOString()}::timestamptz`;
+  await tx
+    .update(incidents)
+    .set({
+      lastFailedAt: sql`greatest(${incidents.lastFailedAt}, ${at})`,
+      acceptedAt: sql`case when ${incidents.acceptedAt} > ${at} then ${incidents.acceptedAt} end`,
+    })
+    .where(eq(incidents.id, incidentId));
   if (!delivery.incidentId) await tx.update(deliveries).set({ incidentId }).where(eq(deliveries.id, delivery.id));
 
   const failed = await tx

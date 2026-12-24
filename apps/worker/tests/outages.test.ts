@@ -3,7 +3,7 @@ import { after, before, describe, test, type TestContext } from "node:test";
 import { finishAttempt, schema, startAttempt } from "@relaymark/db";
 import { createTestDatabase } from "@relaymark/db/testing";
 import { asc, eq, inArray, sql } from "drizzle-orm";
-import { createShop } from "./shop.ts";
+import { createShop, until } from "./shop.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 before(async () => {
@@ -103,6 +103,32 @@ describe("outages", { concurrency: 4 }, () => {
     assert.equal(incidents.length, 2);
     assert.equal((await shop.readDeliveries(later))[0]?.incidentId, incidents[1]?.id);
     assert.equal((await shop.readDeliveries(left))[0]?.incidentId, incidents[0]?.id, "the first stays where it was");
+  });
+
+  test("a failure that is saved late does not undo a recovery that came after it", async (context) => {
+    const shop = await openShop(context);
+    const [slow = "", fine = "", started = ""] = await shop.receiveMany(3);
+    await shop.attempt(started, down);
+
+    // The failure has its time already, but has to wait before it is saved.
+    const [delivery] = await shop.readDeliveries(slow);
+    const job = { id: delivery?.jobId ?? "", deliveryId: delivery?.id ?? "" };
+    await startAttempt(shop.db, shop.queue, job);
+    let saving: ReturnType<typeof finishAttempt> | undefined;
+    await shop.db.transaction(async (tx) => {
+      await tx.select().from(schema.deliveryAttempts).where(eq(schema.deliveryAttempts.deliveryId, job.deliveryId)).for("update");
+      saving = finishAttempt(shop.db, shop.queue, job, 1, down);
+      const isWaiting = sql`select 1 from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))`;
+      await until(async () => (await tx.execute(isWaiting)).rows.length > 0);
+      await shop.attempt(fine, ok);
+    });
+    await saving;
+
+    const [incident, ...others] = await shop.readIncidents();
+    assert.equal(others.length, 0);
+    assert.equal((await shop.readDeliveries(slow))[0]?.incidentId, incident?.id);
+    assert.ok(incident?.acceptedAt, "the last thing the app did was to accept an event");
+    assert.ok(incident.lastFailedAt < incident.acceptedAt);
   });
 
   test("giving up is told once, and told again when it happens again after it was read", async (context) => {
