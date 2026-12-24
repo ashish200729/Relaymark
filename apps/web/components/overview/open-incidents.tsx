@@ -28,7 +28,7 @@ export function OpenIncidents({ items }: { items: OpenIncident[] }) {
           key={incident.id}
         >
           <div className="min-w-0 flex-1 basis-full sm:basis-auto">
-            <p className="flex min-w-0 items-center gap-2">
+            <p className="flex min-w-0 flex-wrap items-center gap-x-2">
               <Link
                 className="text-sm font-medium wrap-anywhere after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-foreground"
                 href={`/dashboard/incidents/${incident.id}`}
@@ -40,7 +40,7 @@ export function OpenIncidents({ items }: { items: OpenIncident[] }) {
             <p className="mt-0.5 text-ui text-muted-foreground tabular-nums">{describe(incident)}</p>
           </div>
           <State {...getState(incident)} />
-          <p className="text-ui text-muted-foreground max-sm:ml-auto sm:w-28 sm:text-right">
+          <p className="text-ui text-muted-foreground max-sm:ml-auto sm:min-w-28 sm:text-right sm:whitespace-nowrap">
             since <Time iso={incident.startedAt} isShort withDate="if-not-today" />
           </p>
         </li>

@@ -167,18 +167,16 @@ function Project() {
           <Figures deliveries={{ needsYou: 4, retrying: 12, waiting: 1, delivered: 385 }} events={240} />
         </div>
       </Example>
-      <div className="grid gap-10 lg:grid-cols-2">
-        <Example title="Active incidents" note="The most urgent one first.">
-          <div className="rounded-2xl bg-card">
-            <OpenIncidents items={openIncidents} />
-          </div>
-        </Example>
-        <Example title="Notifications" note="A dot marks a new one. Only what is still open has a colour.">
-          <div className="overflow-hidden rounded-2xl border bg-card">
-            <NotificationList isNew={({ isRead }) => !isRead} items={notifications} />
-          </div>
-        </Example>
-      </div>
+      <Example title="Active incidents" note="The most urgent one first.">
+        <div className="rounded-2xl bg-card">
+          <OpenIncidents items={openIncidents} />
+        </div>
+      </Example>
+      <Example title="Notifications" note="A dot marks a new one. Only what is still open has a colour.">
+        <div className="max-w-100 overflow-hidden rounded-2xl border bg-card">
+          <NotificationList isNew={({ isRead }) => !isRead} items={notifications} />
+        </div>
+      </Example>
       <Example title="Activity" note="One day of events. Point at a bar for its half hour.">
         <div className="rounded-2xl bg-card">
           <Activity day={day} />

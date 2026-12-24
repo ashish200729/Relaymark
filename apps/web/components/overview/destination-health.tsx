@@ -23,8 +23,8 @@ export function useDestinationHealth() {
 }
 
 // Rounded down, so it is 100% only when every try was accepted.
-export const formatAccepted = ({ accepted, tries }: DestinationHealth) => `${Math.floor((accepted / tries) * 100)}%`;
-export const describeTries = ({ accepted, tries }: DestinationHealth) => `${accepted} of ${formatCount(tries, "try", "tries")}`;
+const formatAccepted = ({ accepted, tries }: DestinationHealth) => `${Math.floor((accepted / tries) * 100)}%`;
+const describeTries = ({ accepted, tries }: DestinationHealth) => `${accepted} of ${formatCount(tries, "try", "tries")}`;
 
 function LastAnswer({ answer: { at, result } }: { answer: TestResult }) {
   const hasWorked = isSuccess(result);
@@ -46,7 +46,7 @@ export function HealthSummary({ health }: { health: DestinationHealth | undefine
   if (!health?.lastAnswer) {
     return (
       <p className="rounded-2xl border border-dashed border-border-strong px-4 py-5 text-center text-ui text-muted-foreground">
-        No deliveries yet.
+        No deliveries in the last 24 hours.
       </p>
     );
   }
@@ -130,7 +130,7 @@ export function HealthTable({ destinations, health }: HealthTableProps) {
                   </>
                 ) : (
                   <Td className="pr-5 text-muted-foreground" colSpan={3}>
-                    {isEnabled ? "No deliveries yet" : "Disabled"}
+                    {isEnabled ? "No deliveries in 24 hours" : "Disabled"}
                   </Td>
                 )}
               </Row>

@@ -77,7 +77,7 @@ function describeEnd(health: DestinationHealth | undefined): { line: End["line"]
   if (needsYou > 0) return { line: "needs-you", words: `${formatNumber(needsYou)} ${needsYou === 1 ? "needs" : "need"} you` };
   if (retrying > 0) return { line: "retrying", words: `${formatNumber(retrying)} retrying` };
   if (waiting > 0) return { line: "waiting", words: `${formatNumber(waiting)} waiting` };
-  return delivered > 0 ? { line: "delivered", words: "All arrived" } : { line: "unused", words: "Nothing yet" };
+  return delivered > 0 ? { line: "delivered", words: "All arrived" } : { line: "unused", words: "No deliveries" };
 }
 
 // Where events come from, and how each destination is doing with them.
