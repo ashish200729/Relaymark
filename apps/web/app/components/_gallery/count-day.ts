@@ -21,14 +21,9 @@ export function countDay(events: SampleEvent[], now: number): Day {
     if (column) column[getOutcome(event)] += 1;
   }
   const count = (ids: string[]) => [...new Set(ids)].map((id) => ({ id, amount: ids.filter((each) => each === id).length }));
-  const deliveries = events.flatMap((event) => event.deliveries);
   return {
     endsAt: new Date(end).toISOString(),
     columns,
     sources: count(events.map(({ sourceId }) => sourceId)).map(({ id, amount }) => ({ id, events: amount })),
-    destinations: count(deliveries.map(({ destinationId }) => destinationId)).map(({ id }) => {
-      const mine = deliveries.filter(({ destinationId }) => destinationId === id);
-      return { id, status: getMostUrgentStatus(mine), missing: mine.filter(({ status }) => status !== "delivered").length };
-    }),
   };
 }

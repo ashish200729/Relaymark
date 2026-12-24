@@ -2,9 +2,11 @@
 
 import { checkAppUrl, checkName, RETRY_HOURS, type Destination } from "@relaymark/shared";
 import { use, useState } from "react";
+import { HealthSummary, useDestinationHealth } from "@/components/overview/destination-health";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Switch } from "@/components/ui/checkbox";
 import { FailureAlert } from "@/components/ui/failure-alert";
+import { RowsSkeleton } from "@/components/ui/feedback";
 import { Segmented } from "@/components/ui/segmented";
 import { formatCount, formatNames } from "@/lib/format";
 import type { RequestFailure } from "@/lib/send-request";
@@ -45,6 +47,8 @@ function describe({ id, url, isEnabled }: Destination, sources: DashboardSource[
 
 function DestinationDetails({ destination }: { destination: Destination }) {
   const { sources, change, test, testing } = useWorkspace();
+  const health = useDestinationHealth();
+  const observed = health.find(destination.id);
   const [isDeleting, setIsDeleting] = useState(false);
   const [failure, setFailure] = useState<RequestFailure & { number: number }>();
   const { id, name, url, lastTest } = destination;
@@ -62,7 +66,7 @@ function DestinationDetails({ destination }: { destination: Destination }) {
     <DashboardPage parent={{ href: "/dashboard/destinations", label: "Destinations" }} title={name}>
       <div className="mb-4 flex items-center gap-3">
         <DestinationMark destination={destination} />
-        <State {...getDestinationState({ ...destination, isEnabled })} />
+        {!health.isLoading && <State {...getDestinationState({ ...destination, isEnabled }, observed)} />}
       </div>
       <div className="mb-9">
         <Intro
@@ -78,6 +82,9 @@ function DestinationDetails({ destination }: { destination: Destination }) {
         </Intro>
         <FailureAlert failure={failure} />
       </div>
+      <Section note="What it really answered to your events, and the last answer in full." title="Last 24 hours">
+        {health.isLoading ? <RowsSkeleton label="Loading its answers" rows={2} /> : <HealthSummary health={observed} />}
+      </Section>
       <Section
         note={
           url === null

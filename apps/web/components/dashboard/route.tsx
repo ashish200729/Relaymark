@@ -1,12 +1,12 @@
 "use client";
 
-import type { Day, DeliveryStatus } from "@relaymark/shared";
+import type { Day, DeliveryStatus, DestinationHealth } from "@relaymark/shared";
 import Link from "next/link";
 import { SourceGlyph } from "@/components/events/source-kinds";
 import { Icon } from "@/components/ui/icon";
 import { LogoMark } from "@/components/ui/logo";
 import { cx } from "@/lib/cx";
-import { formatCount, formatNumber } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { useWorkspace } from "./workspace/workspace";
 
 const ROW = 56;
@@ -71,18 +71,22 @@ function Curves({ ends, height, isArriving = false }: { ends: End[]; height: num
 const stop =
   "flex h-11 w-full min-w-0 items-center gap-2.5 rounded-xl border bg-card px-3 text-ui transition-colors duration-150 hover:border-control";
 
-const missingWord = (line: End["line"]) => (line === "needs-you" ? "missing" : "waiting");
+// The most urgent of its deliveries decides the line and the words.
+function describeEnd(health: DestinationHealth | undefined): { line: End["line"]; words: string } {
+  const { needsYou = 0, retrying = 0, waiting = 0, delivered = 0 } = health ?? {};
+  if (needsYou > 0) return { line: "needs-you", words: `${formatNumber(needsYou)} ${needsYou === 1 ? "needs" : "need"} you` };
+  if (retrying > 0) return { line: "retrying", words: `${formatNumber(retrying)} retrying` };
+  if (waiting > 0) return { line: "waiting", words: `${formatNumber(waiting)} waiting` };
+  return delivered > 0 ? { line: "delivered", words: "All arrived" } : { line: "unused", words: "Nothing yet" };
+}
 
 // Where events come from, and how each destination is doing with them.
-export function Route({ day }: { day: Day | undefined }) {
+export function Route({ day, health }: { day: Day; health: DestinationHealth[] }) {
   const { sources, destinations, projectName } = useWorkspace();
   const height = Math.max(1, sources.length, destinations.length) * ROW;
 
-  const counts = new Map(day?.sources.map(({ id, events }) => [id, events]));
-  const ends = destinations.map((destination) => {
-    const { status = "unused" as const, missing = 0 } = day?.destinations.find(({ id }) => id === destination.id) ?? {};
-    return { ...destination, missing, line: status };
-  });
+  const counts = new Map(day.sources.map(({ id, events }) => [id, events]));
+  const ends = destinations.map((destination) => ({ ...destination, ...describeEnd(health.find(({ id }) => id === destination.id)) }));
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(1.25rem,0.45fr)_auto_minmax(1.25rem,0.45fr)_minmax(0,1fr)] items-center rounded-2xl border p-4 sm:p-6">
@@ -106,15 +110,14 @@ export function Route({ day }: { day: Day | undefined }) {
       <Curves ends={ends} height={height} />
       <ul aria-label="Destinations">
         {destinations.length === 0 && <Missing href="/dashboard/destinations">Add a destination</Missing>}
-        {ends.map(({ id, name, url, missing, isEnabled, line }) => (
+        {ends.map(({ id, name, url, isEnabled, line, words }) => (
           <li className="flex items-center" key={id} style={{ height: ROW }}>
             <Link className={stop} href={`/dashboard/destinations/${id}`}>
               <Icon className="shrink-0 text-muted-foreground max-sm:hidden" name={url === null ? "flask" : "app"} />
               <span className="truncate font-medium">{name}</span>
               <span className={cx("ml-auto text-xs whitespace-nowrap tabular-nums max-sm:hidden", line === "needs-you" ? "font-medium text-attention" : "text-muted-foreground")}>
-                {missing > 0 ? `${formatNumber(missing)} ${missingWord(line)}` : !isEnabled ? "Disabled" : line === "unused" ? "No events" : "All arrived"}
+                {!isEnabled && (line === "delivered" || line === "unused") ? "Disabled" : words}
               </span>
-              {missing > 0 && <span className="sr-only sm:hidden">, {formatCount(missing, "event")} {missingWord(line)}</span>}
             </Link>
           </li>
         ))}

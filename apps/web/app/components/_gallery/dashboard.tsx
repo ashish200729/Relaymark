@@ -1,6 +1,15 @@
 "use client";
 
-import { checkName, type Connections, type Destination, type TestResult, type DeliveryStatus } from "@relaymark/shared";
+import {
+  checkName,
+  type Connections,
+  type DeliveryStatus,
+  type Destination,
+  type DestinationHealth,
+  type Notification,
+  type OpenIncident,
+  type TestResult,
+} from "@relaymark/shared";
 import { useState } from "react";
 import { Activity } from "@/components/dashboard/activity";
 import { ConnectionRow } from "@/components/dashboard/connection-row";
@@ -15,6 +24,10 @@ import { TestAnswer } from "@/components/dashboard/test-answer";
 import { SamplesProvider, useSamples } from "@/components/dashboard/workspace/samples";
 import { WorkspaceProvider } from "@/components/dashboard/workspace/workspace";
 import { RouteMark, statusWords } from "@/components/events/route-mark";
+import { NotificationList } from "@/components/notifications/list";
+import { HealthTable } from "@/components/overview/destination-health";
+import { Figures } from "@/components/overview/figures";
+import { OpenIncidents } from "@/components/overview/open-incidents";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/dialog";
 import { Menu } from "@/components/ui/menu";
@@ -61,6 +74,45 @@ const connections: Connections = {
   ],
 };
 
+const idle = { needsYou: 0, retrying: 0, waiting: 0, delivered: 0 };
+const health: DestinationHealth[] = [
+  { ...idle, id: "shop", delivered: 214, tries: 214, accepted: 214, typicalMs: 84, lastAnswer: tests.worked },
+  { ...idle, id: "fulfilment", needsYou: 4, retrying: 12, delivered: 171, tries: 260, accepted: 171, typicalMs: 1_240, lastAnswer: tests.failed },
+];
+
+const incident: OpenIncident = {
+  id: "outage",
+  status: "active",
+  destination: "Fulfilment",
+  startedAt: "2026-12-22T20:10:00Z",
+  affected: 27,
+  waiting: 12,
+  needsYou: 4,
+  isSimulated: false,
+};
+const openIncidents: OpenIncident[] = [
+  incident,
+  { ...incident, id: "hiccup", status: "recovering", destination: "Test app", startedAt: "2026-12-22T19:02:00Z", affected: 3, waiting: 1, needsYou: 0, isSimulated: true },
+];
+
+const notification: Notification = {
+  id: "outage",
+  kind: "outage",
+  at: "2026-12-22T20:11:00Z",
+  isRead: true,
+  incidentId: "outage",
+  destination: "Fulfilment",
+  isSimulated: false,
+  affected: 27,
+  arrived: 11,
+  needsYou: 0,
+};
+const notifications: Notification[] = [
+  { ...notification, id: "gave-up", kind: "needs-you", at: "2026-12-22T20:40:00Z", isRead: false, needsYou: 4 },
+  notification,
+  { ...notification, id: "over", kind: "resolved", destination: "Test app", at: "2026-12-22T18:30:00Z", isSimulated: true, affected: 3, arrived: 3 },
+];
+
 const outcomes: DeliveryStatus[][] = [
   ["delivered"],
   ["delivered", "delivered"],
@@ -71,8 +123,8 @@ const outcomes: DeliveryStatus[][] = [
   ["not-sent"],
 ];
 
-function Figures() {
-  const { events, incidents } = useSamples();
+function Project() {
+  const { events } = useSamples();
   const day = countDay(events, now);
   return (
     <>
@@ -87,7 +139,7 @@ function Figures() {
                 isEnabled={each.isEnabled}
                 mark={<DestinationMark destination={each} />}
                 name={each.name}
-                state={getDestinationState(each)}
+                state={getDestinationState(each, health.find(({ id }) => id === each.id))}
               />
             </li>
           ))}
@@ -110,14 +162,36 @@ function Figures() {
           </div>
         </Example>
       </div>
-      <Example title="Activity" note="One day. The numbers above the chart are also its key. Point at a bar for its half hour.">
+      <Example title="Figures" note="Deliveries and events are different things, so each number says what it counts.">
         <div className="rounded-2xl bg-card">
-          <Activity day={day} incidents={incidents} />
+          <Figures deliveries={{ needsYou: 4, retrying: 12, waiting: 1, delivered: 385 }} events={240} />
+        </div>
+      </Example>
+      <div className="grid gap-10 lg:grid-cols-2">
+        <Example title="Active incidents" note="The most urgent one first.">
+          <div className="rounded-2xl bg-card">
+            <OpenIncidents items={openIncidents} />
+          </div>
+        </Example>
+        <Example title="Notifications" note="A dot marks a new one. Only what is still open has a colour.">
+          <div className="overflow-hidden rounded-2xl border bg-card">
+            <NotificationList isNew={({ isRead }) => !isRead} items={notifications} />
+          </div>
+        </Example>
+      </div>
+      <Example title="Activity" note="One day of events. Point at a bar for its half hour.">
+        <div className="rounded-2xl bg-card">
+          <Activity day={day} />
         </div>
       </Example>
       <Example title="Route" note="Each line is drawn the way its events are doing.">
         <div className="rounded-2xl bg-card">
-          <Route day={day} />
+          <Route day={day} health={health} />
+        </div>
+      </Example>
+      <Example title="Destination health" note="What each destination really answered in the last 24 hours.">
+        <div className="rounded-2xl bg-card">
+          <HealthTable destinations={connections.destinations} health={health} />
         </div>
       </Example>
       <Example title="Health" note="One day of a destination, a quarter of an hour at a time.">
@@ -195,7 +269,7 @@ export function Dashboard() {
       </div>
       <WorkspaceProvider connections={connections} email="" isSample projectName="Juniper Goods" sourceOrder={[]}>
         <SamplesProvider now={now}>
-          <Figures />
+          <Project />
         </SamplesProvider>
       </WorkspaceProvider>
     </Section>
