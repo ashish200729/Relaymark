@@ -6,8 +6,10 @@ import { EventTable } from "@/components/events/event-table";
 import { HealthTable } from "@/components/overview/destination-health";
 import { Figures } from "@/components/overview/figures";
 import { OpenIncidents } from "@/components/overview/open-incidents";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Alert } from "@/components/ui/feedback";
 import { formatCount, formatNames } from "@/lib/format";
+import { explainFailure } from "@/lib/send-request";
 import { LIVE_MS, useLive } from "@/lib/use-live";
 import { Activity, addUp, getTotal } from "./activity";
 import { ConnectAlert } from "./connect-alert";
@@ -142,6 +144,13 @@ export function Overview() {
   const hasEvents = latest.length > 0;
   return (
     <>
+      {failure && (
+        <div className="mb-8">
+          <Alert action={<Button onClick={retry} size="sm">Try again</Button>} title={explainFailure(failure).title} tone="waiting">
+            What you see may not be the latest. We keep trying.
+          </Alert>
+        </div>
+      )}
       <State {...data} />
       <ConnectAlert sources={sources} />
       {hasEvents && (
@@ -193,11 +202,6 @@ export function Overview() {
             <EventTable events={latest} getHref={getEventHref} onOpen={(event) => router.push(getEventHref(event))} />
           </div>
         </Part>
-      )}
-      {failure && (
-        <p className="mt-6 text-ui text-muted-foreground" role="status">
-          We could not check for new events just now. We keep trying.
-        </p>
       )}
     </>
   );

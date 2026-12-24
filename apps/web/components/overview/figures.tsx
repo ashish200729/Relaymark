@@ -30,7 +30,7 @@ function Figure({ label, value, unit, href, icon, color }: FigureProps) {
         </Link>
       </dt>
       <dd className="mt-1 flex items-baseline gap-1.5">
-        <span className="text-2xl font-medium tracking-[-0.02em] tabular-nums">{formatNumber(value)}</span>
+        <span className="text-2xl font-medium tracking-[-0.02em] tabular-nums">{formatNumber(value)}</span>{" "}
         <span className="text-xs text-muted-foreground">{value === 1 ? unit : plurals[unit]}</span>
       </dd>
     </div>
