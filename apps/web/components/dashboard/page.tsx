@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Bell } from "@/components/notifications/bell";
 import { Icon } from "@/components/ui/icon";
 import { cx } from "@/lib/cx";
 import { ScrollArea } from "./scroll-area";
@@ -43,6 +44,7 @@ export function DashboardPage({ title, parent, actions, isFilled = false, isSamp
               Sample data
             </span>
           )}
+          <Bell />
         </div>
       </header>
       {isFilled ? (
