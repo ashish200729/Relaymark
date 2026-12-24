@@ -19,7 +19,9 @@ async function endRetries(sourceId: string): Promise<void> {
   const { db, close } = createDatabase({ url: process.env.BROWSER_TEST_DATABASE_URL ?? "", onConnectionError: () => {} });
   const mine = "select d.id from deliveries d join events e on e.id = d.event_id where e.source_id = $1 and d.state = 'retrying'";
   await db.$client.query(`update deliveries set first_attempt_at = now() - interval '4 days' where id in (${mine})`, [sourceId]);
-  await db.$client.query(`update pgboss.job set start_after = now() where state = 'created' and (data ->> 'deliveryId')::uuid in (${mine})`, [sourceId]);
+  // Not one that failed only just now: its time is not over yet, so it would get a try too many.
+  const isOver = `${mine} and d.first_attempt_at < now() - interval '3 days'`;
+  await db.$client.query(`update pgboss.job set start_after = now() where state = 'created' and (data ->> 'deliveryId')::uuid in (${isOver})`, [sourceId]);
   await close();
 }
 
