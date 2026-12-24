@@ -50,7 +50,7 @@ Add a folder or package only when code needs it.
 - Scrollbars are hidden everywhere by one rule in `globals.css`. A small box that scrolls inside a page, such as raw data, gets `scroll-fade` (`scroll-fade-x` for a row), so people can see there is more.
 - A button in a form is `size="field"`, as tall as the inputs around it. `lg` is only for pages with large text, such as the home page.
 - A button's `state` goes idle, busy, done. Show "done" only after the server confirms. The travelling dot is our only loading mark.
-- `components/ui` knows nothing about webhooks. `components/events` does. `components/auth` is signing in, `components/setup` is setting up a project, `components/dashboard` is the signed-in app, and `components/landing` is the home page.
+- `components/ui` knows nothing about webhooks. `components/events` does. `components/auth` is signing in, `components/setup` is setting up a project, `components/dashboard` is the signed-in app, with `overview`, `recovery` (sending again), `incidents`, `notifications` and `playground` beside it, and `components/landing` is the home page.
 - The home page claims only what the product does, and its samples say they are samples. Its paintings are public domain, and the footer credits them.
 
 ## Signing in
@@ -79,7 +79,10 @@ Add a folder or package only when code needs it.
 - What scrolls in the dashboard is a `ScrollArea`, not the page itself, so Page Down, Space and the arrows reach it.
 - The order of the sections and of the sources is kept in cookies, so the server draws them in that order.
 - `useWorkspace()` holds the project, sources and destinations. Events come from the API with `useLive()`, which asks again every 5 seconds while the page can be seen, and keeps the last answer when a request fails.
-- Incidents and the playground are still samples (`useSamples()`), marked `isSample` so that the top bar says so. Never mix samples into a page with real events.
+- Nothing on the dashboard is made up. What the playground sends is marked `isSimulated` and shown with `SimulatedTag`, and it is counted like everything else.
+- `NotificationsProvider` asks once for the notifications and the open counts, for the sidebar and every page. Do not add a second request for them.
+- A number says whether it counts events or deliveries: an event with two destinations is two deliveries. What needs someone counts however old it is; "delivered" and the health of a destination are about the last 24 hours.
+- `LiveEvents` is the list of events for a page about something else, such as an incident.
 - A page opens with one plain sentence (`Intro`) that says what matters. An event is named in human words first ("Maya paid $84.00"), and by its type second.
 - `RouteMark` draws an event's status: one line with a branch for each destination, and how a branch ends is how that delivery ended.
 - The event list keeps its filters and the opened event in the address, so a link shows someone else the same thing.
@@ -114,6 +117,28 @@ Add a folder or package only when code needs it.
 - The worker is `runWorker()`, so tests run it with their own database. A test that changes delivery should end by reading what the app really received.
 - pg-boss is installed and updated by `pnpm db:migrate`. The API and the worker refuse to use an older version of its tables.
 - In the interface, "pending" is called Waiting, "delivering" is Sending and "failed" is Needs you.
+
+## Sending again
+
+- `restartDeliveries()` is the only way to send again: one update that takes only deliveries that failed or are retrying, at enabled destinations. The database checks the state while it changes them, so a second request finds nothing and one that arrived is never sent twice by accident.
+- A replay keeps the delivery, its ID and its history, and starts the waits and the time to keep trying from the beginning (`earlier_attempts`, `first_attempt_at`).
+- The request only marks the deliveries. A job on the `replay` queue gives them their jobs in parts, and the sweep does the same if that job is lost. Whoever gives a job checks again, once the row is locked, that there is none.
+- What just arrived goes before what is tried again. A single resend goes first, because someone is watching.
+- To resend from a page, use `ResendButton`. It asks, sends and shows the progress.
+
+## Incidents
+
+- `packages/db/src/outages.ts` groups failures while they are saved, by fixed rules that are written there. Only it writes incidents and notifications.
+- The numbers of an incident are counted from its deliveries each time it is read, never stored. Only a delivery that arrived counts as recovered.
+- Lock in this order: project, app, delivery, then the turn of the app (`takeTurns`).
+- There is one notification of each kind for an incident, however many events failed.
+- `nameIncident()` names an incident. The words come from what the app answered.
+
+## Playground
+
+- It sends through `POST /in/:token` like any service, and its two apps answer over HTTP at `POST /test-app/:id` in the API. Never write its events or results into the database.
+- Simulated sources (`isSimulated`) go only to apps without an address. The API refuses anything else, so nothing made up reaches a real app.
+- `createSendToTestApp` may reach a private address, because we make that address ourselves. Never use it for one that a person typed.
 
 ## Errors
 

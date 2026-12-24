@@ -34,13 +34,16 @@ function Start() {
   return (
     <Intro
       actions={
-        <ButtonLink href={href} variant="primary">
-          {action}
-        </ButtonLink>
+        <>
+          <ButtonLink href="/dashboard/playground">Try it with sample events</ButtonLink>
+          <ButtonLink href={href} variant="primary">
+            {action}
+          </ButtonLink>
+        </>
       }
       title={title}
     >
-      {advice}
+      {advice} No service ready yet? The playground needs nothing from you.
     </Intro>
   );
 }

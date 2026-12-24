@@ -22,7 +22,8 @@ interface Scenario extends Run {
 
 const AMOUNT = 10;
 
-function makeScenarios(first: Destination, others: Destination[], isBroken: boolean): Scenario[] {
+// Relaymark has given up on some of what is missing, so waiting does not bring it back.
+function makeScenarios(first: Destination, others: Destination[], isBroken: boolean, hasGivenUp: boolean): Scenario[] {
   const all = [first, ...others];
   const rest = formatNames(others.map(({ name }) => name), "test app");
   const set = (behaviour: TestAppBehaviour) => [
@@ -52,11 +53,16 @@ function makeScenarios(first: Destination, others: Destination[], isBroken: bool
     {
       id: "back",
       title: "Bring it back",
-      note: isBroken ? "Every app works again. Then what it missed arrives by itself." : "Nothing is down right now.",
+      note: !isBroken
+        ? "Nothing is down right now."
+        : `Every app works again. Then what it missed ${hasGivenUp ? "can be sent again" : "arrives by itself"}.`,
       icon: "retry",
       behaviours: set("works"),
       isIdle: !isBroken,
-      explain: () => "Every app works again. Just wait: what is missing arrives with its next try.",
+      explain: () =>
+        hasGivenUp
+          ? "Every app works again. Relaymark had stopped trying for some events, so send those again below."
+          : "Every app works again. Just wait: what is missing arrives with its next try.",
     },
     {
       id: "slow",
@@ -74,16 +80,17 @@ function makeScenarios(first: Destination, others: Destination[], isBroken: bool
 interface ScenariosProps {
   apps: Destination[];
   runningId: string | undefined;
+  hasGivenUp: boolean;
   onRun: (run: Run) => void;
 }
 
-export function Scenarios({ apps, runningId, onRun }: ScenariosProps) {
+export function Scenarios({ apps, runningId, hasGivenUp, onRun }: ScenariosProps) {
   const [first, ...others] = apps;
   if (!first) return null;
   const isBroken = apps.some(({ behaviour }) => behaviour !== "works");
   return (
     <ul aria-label="Things to try" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-      {makeScenarios(first, others, isBroken).map((scenario) => {
+      {makeScenarios(first, others, isBroken, hasGivenUp).map((scenario) => {
         const { id, title, note, icon, isIdle = false } = scenario;
         const isRunning = id === runningId;
         return (

@@ -42,6 +42,7 @@ export function RecoveryBar({ selection, replay, onDismiss }: RecoveryBarProps) 
   return (
     <div
       aria-label="Resend events"
+      data-bottom-bar={open || undefined}
       className={cx(
         "relative mx-auto w-full max-w-xl overflow-hidden rounded-[14px] bg-primary p-2 pl-4 text-sm text-primary-foreground shadow-float transition-[opacity,translate,scale,visibility]",
         open

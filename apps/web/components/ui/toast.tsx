@@ -72,7 +72,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-label="Notifications"
         aria-live="polite"
-        className="fixed inset-auto right-4 bottom-4 left-4 m-0 flex-col overflow-visible bg-transparent open:flex sm:left-auto sm:w-90"
+        className="fixed inset-auto right-4 bottom-4 left-4 m-0 w-auto flex-col overflow-visible bg-transparent transition-[bottom] duration-300 ease-out open:flex sm:left-auto sm:w-90 [:root:has([data-bottom-bar])_&]:bottom-22"
         onBlur={() => setPaused(false)}
         onFocus={() => setPaused(true)}
         onPointerEnter={() => setPaused(true)}

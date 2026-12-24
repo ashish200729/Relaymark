@@ -125,7 +125,12 @@ export function Playground() {
       ) : (
         <>
           <div className="mt-8">
-            <Scenarios apps={apps} onRun={(wanted) => void run(wanted)} runningId={runningId} />
+            <Scenarios
+              apps={apps}
+              hasGivenUp={data?.destinations.some(({ deliveries }) => deliveries["needs-you"] > 0) ?? false}
+              onRun={(wanted) => void run(wanted)}
+              runningId={runningId}
+            />
             <p className="mt-3 min-h-5 text-ui text-pretty text-soft-foreground" role="status">
               {explanation ?? (number === 0 && "Press one, and watch the apps below.")}
             </p>

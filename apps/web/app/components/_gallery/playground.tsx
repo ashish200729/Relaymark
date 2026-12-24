@@ -38,7 +38,7 @@ export function Playground() {
     <Section id="playground" title="Playground">
       <WorkspaceProvider connections={connections} email="" isSample projectName="Juniper Goods" sourceOrder={[]}>
         <Example title="Scenarios" note="One press each. Here they only show that they are busy.">
-          <Scenarios apps={apps.slice(0, 2)} onRun={run} runningId={runningId} />
+          <Scenarios hasGivenUp={false} apps={apps.slice(0, 2)} onRun={run} runningId={runningId} />
         </Example>
         <Example title="Test app" note="How it answers, how far its events are, and what happens next.">
           <ul className="grid gap-3 md:grid-cols-2">

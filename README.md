@@ -14,6 +14,8 @@ pnpm dev
 - Web: http://localhost:3000
 - API: http://localhost:4000/status shows whether the database and worker are running
 
+To try everything without a service or a server of your own, sign up, choose the test app during setup, and open **Playground**. It sends made-up events through the real addresses, queue and worker to two test apps that can work, fail, be slow or go offline.
+
 To look around with an account that already has events, keep `pnpm dev` running and run `pnpm demo`. It prints an email, a password and a webhook address for each source.
 
 Ctrl+C stops the apps. Postgres keeps running; stop it with `docker compose stop`.
@@ -71,7 +73,7 @@ Answer with any 2xx within 10 seconds to accept it. Anything else, a redirect to
 | --- | --- | --- |
 | `DATABASE_URL` | API, worker, migrations | none, required |
 | `WEB_URL` | API, web | none, required. The address people open. It must start with `https` in production, or session cookies are sent without encryption |
-| `API_URL` | web | none, required. Where the web app reaches the API |
+| `API_URL` | web, worker | none, required. Where they reach the API. The worker sends to the test apps there; use a private address if your host has one |
 | `AUTH_SECRET` | API | none, required. Signs session cookies; changing it signs everyone out |
 | `WEB_SECRET` | API, web | none, required. The same value in both, so the API trusts what the web app says about visitors |
 | `SECRETS_KEY` | API, worker | none, required. The same value in both. Encrypts the signing secrets people save; changing it makes the saved ones unreadable |
@@ -83,8 +85,9 @@ Make a secret with `openssl rand -base64 32`.
 
 ## Known problems
 
-- An event that needs you cannot be sent again by hand yet.
-- Incidents and the playground show samples, and say so. Nothing on them is sent.
+- An event that an app will never accept keeps its incident open, and counts under "Needs you", until its destination is deleted. It cannot be dismissed yet.
+- Notifications show in the dashboard only. Relaymark cannot send email yet.
+- "Offline" in the playground cuts the connection. With a proxy between the worker and the API, it can show as an answer from the proxy, such as 502.
 - An event is lost if Relaymark is down for longer than its sender keeps trying. Stripe and Shopify try again by themselves; GitHub does not, and has a "Redeliver" button.
 - A custom source has no signature, so anyone who knows its address can send it events. It recognises a repeated event only by a `webhook-id` or `idempotency-key` header.
 - Events are kept forever. There is no clean-up yet.
