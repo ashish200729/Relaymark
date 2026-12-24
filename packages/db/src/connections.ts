@@ -1,6 +1,7 @@
 import type { SourceKind, TestResult } from "@relaymark/shared";
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "./client.ts";
+import { isOfPlayground, PLAYGROUND_APPS } from "./playground.ts";
 import { apps, projects, routes, sources } from "./schema.ts";
 import { changeProject, newToken } from "./setup.ts";
 
@@ -27,8 +28,12 @@ export async function readConnections(db: Database, ownerId: string) {
   return { sources: sourceRows.map(({ source }) => source), apps: appRows.map(({ app }) => app), routes: routeRows };
 }
 
-// "limit" when the project already has as many as it can.
+// "limit" when the project already has as many as it can. What the playground made
+// for itself takes nobody's place.
 type AddResult = { id: string } | "limit" | undefined;
+
+// The playground makes up events, and nobody's real app should ever get those.
+const REFUSED = "not-a-test-app";
 
 interface NewSource {
   kind: SourceKind;
@@ -38,7 +43,10 @@ interface NewSource {
 
 export function addSource(db: Database, ownerId: string, { kind, name, appIds }: NewSource, max: number): Promise<AddResult> {
   return changeProject(db, ownerId, async (tx, { id: projectId }) => {
-    const [existing] = await tx.select({ amount: count() }).from(sources).where(eq(sources.projectId, projectId));
+    const [existing] = await tx
+      .select({ amount: count() })
+      .from(sources)
+      .where(and(eq(sources.projectId, projectId), eq(sources.isSimulated, false)));
     if (existing && existing.amount >= max) return "limit";
 
     const [source] = await tx.insert(sources).values({ projectId, kind, name, token: newToken() }).returning({ id: sources.id });
@@ -56,17 +64,19 @@ interface NewApp {
   sourceIds: string[];
 }
 
-export function addApp(db: Database, ownerId: string, { name, url, sourceIds }: NewApp, max: number): Promise<AddResult> {
+export function addApp(db: Database, ownerId: string, { name, url, sourceIds }: NewApp, max: number): Promise<AddResult | typeof REFUSED> {
   return changeProject(db, ownerId, async (tx, { id: projectId }) => {
-    const [existing] = await tx.select({ amount: count() }).from(apps).where(eq(apps.projectId, projectId));
-    if (existing && existing.amount >= max) return "limit";
+    const existing = await tx.select({ isOfPlayground }).from(apps).where(eq(apps.projectId, projectId));
+    const ofPlayground = existing.filter((app) => app.isOfPlayground).length;
+    if (existing.length - Math.min(ofPlayground, PLAYGROUND_APPS.length) >= max) return "limit";
 
-    const [app] = await tx.insert(apps).values({ projectId, name, url }).returning({ id: apps.id });
-    if (!app) throw new Error("The app was not saved");
     const from = await tx
-      .select({ id: sources.id })
+      .select({ id: sources.id, isSimulated: sources.isSimulated })
       .from(sources)
       .where(and(eq(sources.projectId, projectId), inArray(sources.id, sourceIds)));
+    if (url !== null && from.some(({ isSimulated }) => isSimulated)) return REFUSED;
+    const [app] = await tx.insert(apps).values({ projectId, name, url }).returning({ id: apps.id });
+    if (!app) throw new Error("The app was not saved");
     if (from.length > 0) await tx.insert(routes).values(from.map(({ id }) => ({ sourceId: id, appId: app.id })));
     return app;
   });
@@ -121,15 +131,22 @@ export async function saveTest(db: Database, tested: AppRow, lastTest: TestResul
 
 // Starts or stops sending the events of one source to one app. Changes one pair
 // at a time, so two quick changes cannot undo each other.
-export async function setRoute(db: Database, ownerId: string, sourceId: string, appId: string, isConnected: boolean): Promise<boolean> {
+export async function setRoute(
+  db: Database,
+  ownerId: string,
+  sourceId: string,
+  appId: string,
+  isConnected: boolean,
+): Promise<boolean | typeof REFUSED> {
   const isChanged = await changeProject(db, ownerId, async (tx, { id: projectId }) => {
     const [pair] = await tx
-      .select({ sourceId: sources.id, appId: apps.id })
+      .select({ sourceId: sources.id, appId: apps.id, isRefused: sql<boolean>`${sources.isSimulated} and ${apps.url} is not null` })
       .from(sources)
       .innerJoin(apps, eq(apps.projectId, sources.projectId))
       .where(and(eq(sources.projectId, projectId), eq(sources.id, sourceId), eq(apps.id, appId)));
     if (!pair) return false;
-    if (isConnected) await tx.insert(routes).values(pair).onConflictDoNothing();
+    if (isConnected && pair.isRefused) return REFUSED;
+    if (isConnected) await tx.insert(routes).values({ sourceId, appId }).onConflictDoNothing();
     else await tx.delete(routes).where(and(eq(routes.sourceId, sourceId), eq(routes.appId, appId)));
     return true;
   });

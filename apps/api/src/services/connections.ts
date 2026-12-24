@@ -31,6 +31,7 @@ const TEST_LIMIT = { max: 20, windowSeconds: 60 };
 
 const noProject = () => new RequestError("not-found", "Create a project first.");
 const noSource = () => new RequestError("not-found", "This source does not exist.");
+const notATestApp = () => new RequestError("invalid-request", "Simulated events only go to a test app.");
 const noDestination = () => new RequestError("not-found", "This destination does not exist.");
 
 const describeApp = ({ id, name, url, isEnabled, retryHours, behaviour, lastTest }: AppRow): Destination => ({
@@ -66,8 +67,9 @@ export function createConnectionsService({ db, webUrl, secretBox, sendEvent, sen
     };
   }
 
-  async function readAdded(ownerId: string, added: Awaited<ReturnType<typeof addSource>>, limit: string): Promise<Added> {
+  async function readAdded(ownerId: string, added: Awaited<ReturnType<typeof addApp>>, limit: string): Promise<Added> {
     if (!added) throw noProject();
+    if (added === "not-a-test-app") throw notATestApp();
     if (added === "limit") throw new RequestError("limit-reached", limit);
     return { id: added.id, ...(await read(ownerId)) };
   }
@@ -140,9 +142,9 @@ export function createConnectionsService({ db, webUrl, secretBox, sendEvent, sen
     },
 
     async connect(ownerId: string, sourceId: string, appId: string, isConnected: boolean): Promise<Connections> {
-      if (!(await setRoute(db, ownerId, sourceId, appId, isConnected))) {
-        throw new RequestError("not-found", "This source or destination does not exist.");
-      }
+      const result = await setRoute(db, ownerId, sourceId, appId, isConnected);
+      if (result === "not-a-test-app") throw notATestApp();
+      if (!result) throw new RequestError("not-found", "This source or destination does not exist.");
       return read(ownerId);
     },
 

@@ -81,11 +81,13 @@ export async function updateSource(
 // Setup has one app, which gets the events of every source. Saving again
 // corrects it instead of adding another. This is the last step of setup.
 export async function saveApp(db: Database, ownerId: string, app: { name: string; url: string | null }): Promise<boolean> {
-  const isSaved = await changeProject(db, ownerId, async (tx, { id: projectId }) => {
+  const isSaved = await changeProject(db, ownerId, async (tx, { id: projectId, setupFinishedAt }) => {
     const chosen = await tx.select({ id: sources.id }).from(sources).where(eq(sources.projectId, projectId));
     if (chosen.length === 0) return false;
 
     const [existing] = await tx.select().from(apps).where(eq(apps.projectId, projectId)).orderBy(asc(apps.createdAt)).limit(1);
+    // From then on it is changed on the dashboard, where a test app never gets an address.
+    if (existing && setupFinishedAt && existing.url !== app.url) return false;
     if (existing) {
       await tx.update(apps).set(app).where(eq(apps.id, existing.id));
     } else {
