@@ -11,7 +11,12 @@ import type { EventSummary } from "./types";
 interface EventTableProps<Event extends EventSummary> {
   events: Event[];
   // Leave it out for a list that is only for reading.
-  selection?: { ids: ReadonlySet<string>; onChange: (ids: Set<string>) => void };
+  selection?: {
+    ids: ReadonlySet<string>;
+    // An event that cannot be selected gets no checkbox.
+    canSelect?: (event: Event) => boolean;
+    onChange: (ids: Set<string>) => void;
+  };
   openedId?: string;
   // For a few rows that need no explaining. Screen readers still hear it.
   hidesHeader?: boolean;
@@ -24,8 +29,10 @@ interface EventTableProps<Event extends EventSummary> {
 // beside an opened event it keeps only what is needed to choose the next one.
 export function EventTable<Event extends EventSummary>({ events, selection, openedId, hidesHeader = false, getHref, onOpen }: EventTableProps<Event>) {
   const selectedIds = selection?.ids ?? new Set<string>();
-  const selectedHere = events.filter((event) => selectedIds.has(event.id)).length;
-  const allSelected = events.length > 0 && selectedHere === events.length;
+  const canSelect = selection?.canSelect ?? (() => true);
+  const selectable = events.filter(canSelect);
+  const selectedHere = selectable.filter((event) => selectedIds.has(event.id)).length;
+  const allSelected = selectable.length > 0 && selectedHere === selectable.length;
 
   function toggle(ids: string[], selected: boolean) {
     const next = new Set(selectedIds);
@@ -48,7 +55,7 @@ export function EventTable<Event extends EventSummary>({ events, selection, open
                   hideLabel
                   indeterminate={selectedHere > 0 && !allSelected}
                   label="Select all events shown"
-                  onChange={(selected) => toggle(events.map((event) => event.id), selected)}
+                  onChange={(selected) => toggle(selectable.map((event) => event.id), selected)}
                 />
               </Th>
             )}
@@ -60,7 +67,7 @@ export function EventTable<Event extends EventSummary>({ events, selection, open
         </thead>
         <tbody>
           {events.map((event) => {
-            const isSelected = selectedIds.has(event.id);
+            const isSelected = selectedIds.has(event.id) && canSelect(event);
             return (
               <Row
                 className={cx("group/event relative", hidesHeader && "first:border-t-0")}
@@ -75,12 +82,14 @@ export function EventTable<Event extends EventSummary>({ events, selection, open
                       selectedHere === 0 && "pointer-fine:opacity-40 pointer-fine:group-hover/event:opacity-100 focus-within:opacity-100!",
                     )}
                   >
-                    <Checkbox
-                      checked={isSelected}
-                      hideLabel
-                      label={`Select ${event.summary ?? event.type} from ${event.source}`}
-                      onChange={(selected) => toggle([event.id], selected)}
-                    />
+                    {canSelect(event) && (
+                      <Checkbox
+                        checked={isSelected}
+                        hideLabel
+                        label={`Select ${event.summary ?? event.type} from ${event.source}`}
+                        onChange={(selected) => toggle([event.id], selected)}
+                      />
+                    )}
                   </Td>
                 )}
                 <Td className={cx(!selection && "pl-4 sm:pl-5")}>

@@ -1,9 +1,12 @@
 "use client";
 
-import type { EventFilter, SavedEvent } from "@relaymark/shared";
+import { MAX_REPLAY_IDS, type DeliveryStatus, type EventFilter, type ReplayPreview, type ReplaySelection, type SavedEvent } from "@relaymark/shared";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { EventTable } from "@/components/events/event-table";
+import { barPlace, RecoveryBar } from "@/components/events/recovery-bar";
+import { useReplays } from "@/components/recovery/replays";
+import { ResendButton } from "@/components/recovery/resend-button";
 import { Button, ButtonLink, IconButton } from "@/components/ui/button";
 import { SidePanel } from "@/components/ui/dialog";
 import { Alert, EmptyState, LoadMore, RowsSkeleton } from "@/components/ui/feedback";
@@ -12,12 +15,15 @@ import { FilterPills } from "@/components/ui/filter-pills";
 import { Icon } from "@/components/ui/icon";
 import { Menu } from "@/components/ui/menu";
 import { cx } from "@/lib/cx";
-import { explainFailure } from "@/lib/send-request";
+import { formatCount, formatNumber } from "@/lib/format";
+import { explainFailure, sendRequest } from "@/lib/send-request";
+import { LIVE_MS, useWhileVisible } from "@/lib/use-live";
 import { useSettled } from "@/lib/use-settled";
 import { getTitle, OpenedEvent, useEventDetails } from "./opened-event";
 import { getEventHref } from "./find-events";
 import { LoadFailure } from "./load-failure";
 import { DashboardPage } from "./page";
+import { RangeFilter, readMoment } from "./range-filter";
 import { ScrollArea } from "./scroll-area";
 import { useEvents } from "./use-events";
 import { useWorkspace } from "./workspace/workspace";
@@ -59,6 +65,38 @@ const filters: ["all" | EventFilter, string][] = [
   ["delivered", "Delivered"],
   ["not-sent", "Not sent"],
 ];
+
+// What can be sent again while each filter is on. Under "Needs you", someone means
+// the deliveries that Relaymark gave up on, not the ones it still tries.
+const resendable: Record<"all" | EventFilter, DeliveryStatus[]> = {
+  all: ["needs-you", "retrying"],
+  "needs-you": ["needs-you"],
+  waiting: ["retrying"],
+  delivered: [],
+  "not-sent": [],
+};
+
+const countDeliveries = (amount: number) => formatCount(amount, "delivery", "deliveries");
+
+// How many deliveries fit the filters, also those of events that are not loaded.
+// It counts only while someone is selecting.
+function useMatching(selection: ReplaySelection | undefined): number {
+  const [counted, setCounted] = useState<{ key: string; amount: number }>();
+  const key = selection ? JSON.stringify(selection) : "";
+  useWhileVisible(
+    async (signal) => {
+      if (!selection) return "done";
+      const result = await sendRequest<ReplayPreview>("POST", "/api/replays/preview", { selection });
+      if (!signal.aborted && !result.failure) setCounted({ key, amount: result.data.deliveries + result.data.disabled });
+    },
+    LIVE_MS,
+    key,
+  );
+  return counted?.key === key ? counted.amount : 0;
+}
+
+type Selected = "all" | ReadonlySet<string>;
+const nothing: Selected = new Set<string>();
 
 interface ChoiceProps {
   label: string;
@@ -121,17 +159,45 @@ export function EventList() {
   // Someone may follow a link to a source or destination that is gone.
   const sourceId = sources.find(({ id }) => id === read("source"))?.id;
   const destinationId = destinations.find(({ id }) => id === read("to"))?.id;
+  const from = readMoment(read("from"));
+  const until = readMoment(read("until"));
   const typed = useSettled(search.trim());
 
   const query = new URLSearchParams();
   if (sourceId) query.set("source", sourceId);
   if (destinationId) query.set("destination", destinationId);
   if (typed) query.set("q", typed);
+  if (from) query.set("from", from);
+  if (until) query.set("to", until);
   if (filter !== "all") query.set("status", filter);
   const { page, isOld, failure, isLoadingMore, loadMore, retry } = useEvents(query.toString());
   const events = page?.events ?? [];
   const countAll = page ? Object.values(page.counts).reduce((sum, amount) => sum + amount, 0) : 0;
   const count = (value: "all" | EventFilter) => (value === "all" ? countAll : (page?.counts[value] ?? 0));
+
+  // Only what can be sent again is ever selected. An event that arrives in the
+  // meantime is no longer part of it.
+  const { replay, dismiss } = useReplays();
+  const [selected, setSelected] = useState(nothing);
+  const getMissing = ({ deliveries }: SavedEvent) =>
+    deliveries.filter(
+      (delivery) => resendable[filter].includes(delivery.status) && (!destinationId || delivery.destinationId === destinationId),
+    );
+  const canSelect = (event: SavedEvent) => getMissing(event).length > 0;
+  const selectedEvents = events.filter((event) => canSelect(event) && (selected === "all" || selected.has(event.id)));
+  const deliveryIds = selectedEvents.flatMap((event) => getMissing(event).map(({ id }) => id));
+  const everything: ReplaySelection = {
+    filter: {
+      sourceId,
+      destinationId,
+      search: typed || undefined,
+      from,
+      to: until,
+      status: filter === "needs-you" ? "needs-you" : filter === "waiting" ? "retrying" : undefined,
+    },
+  };
+  const isSelecting = selected === "all" || selectedEvents.length > 0;
+  const matching = useMatching(isSelecting ? everything : undefined);
 
   const openedId = read("event");
   // The last one stays while the panel slides away.
@@ -143,6 +209,7 @@ export function EventList() {
 
   function narrow(next: Record<string, string | undefined>) {
     change(next);
+    setSelected(nothing);
     list.current?.scrollTo({ top: 0 });
   }
 
@@ -201,7 +268,7 @@ export function EventList() {
           isFiltered={page.query !== ""}
           onReset={() => {
             setSearch("");
-            narrow({ q: undefined, status: undefined, source: undefined, to: undefined });
+            narrow({ q: undefined, status: undefined, source: undefined, to: undefined, from: undefined, until: undefined });
           }}
           search={typed}
         />
@@ -210,7 +277,15 @@ export function EventList() {
   } else {
     content = (
       <>
-        <EventTable events={events} getHref={getEventHref} onOpen={open} openedId={openedId} />
+        <EventTable
+          events={events}
+          getHref={getEventHref}
+          onOpen={open}
+          openedId={openedId}
+          selection={
+            events.some(canSelect) ? { ids: new Set(selectedEvents.map(({ id }) => id)), canSelect, onChange: setSelected } : undefined
+          }
+        />
         <div className="border-t px-4 py-3 sm:px-5">
           <LoadMore
             busy={isLoadingMore}
@@ -224,6 +299,44 @@ export function EventList() {
     );
   }
 
+  const isTooMany = selected !== "all" && deliveryIds.length > MAX_REPLAY_IDS;
+  const selection = isSelecting
+    ? {
+        label:
+          selected === "all"
+            ? `All ${countDeliveries(matching)} selected`
+            : `${formatCount(selectedEvents.length, "event")} selected${deliveryIds.length > selectedEvents.length ? `, ${countDeliveries(deliveryIds.length)}` : ""}`,
+        actions: (
+          <>
+            {selected !== "all" && matching > deliveryIds.length && (
+              <Button onClick={() => setSelected("all")} size="sm" variant="inverseGhost">
+                Select all {countDeliveries(matching)}
+              </Button>
+            )}
+            <Button onClick={() => setSelected(nothing)} size="sm" variant="inverseGhost">
+              Clear
+            </Button>
+            {isTooMany ? (
+              <span className="px-2.5 text-ui">At most {formatNumber(MAX_REPLAY_IDS)}, or all</span>
+            ) : (
+              <ResendButton
+                onSent={() => {
+                  setSelected(nothing);
+                  retry();
+                  details.retry();
+                }}
+                selection={selected === "all" ? everything : { deliveryIds }}
+                size="sm"
+                variant="inverse"
+              >
+                Resend
+              </ResendButton>
+            )}
+          </>
+        ),
+      }
+    : undefined;
+
   return (
     <DashboardPage
       actions={<SearchInput {...searchBox} className="w-60 max-md:hidden md:[&_input]:h-8" />}
@@ -231,7 +344,7 @@ export function EventList() {
       title="Events"
     >
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="relative flex min-w-0 flex-1 flex-col">
           <div className="flex shrink-0 flex-col gap-2 border-b px-4 py-2.5 sm:px-5">
             <SearchInput {...searchBox} className="md:hidden" />
             <div className="-m-1 flex min-w-0 items-center gap-2 scroll-fade-x overflow-x-auto p-1">
@@ -252,6 +365,7 @@ export function EventList() {
                 options={destinations}
                 value={destinationId}
               />
+              <RangeFilter from={from} onChange={(range) => narrow(range)} until={until} />
             </div>
           </div>
           <ScrollArea className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain" ref={list}>
@@ -262,10 +376,13 @@ export function EventList() {
                 </Alert>
               </div>
             )}
-            <div aria-busy={isOld} className={cx("transition-opacity duration-150", isOld && "opacity-60")}>
+            <div aria-busy={isOld} className={cx("transition-opacity duration-150", isOld && "opacity-60", (selection || replay) && "pb-20")}>
               {content}
             </div>
           </ScrollArea>
+          <div className={barPlace}>
+            <RecoveryBar onDismiss={dismiss} replay={replay} selection={selection} />
+          </div>
         </div>
         {isRoomyNow && openedId && (
           <aside aria-label="Event" className="flex w-[27rem] shrink-0 flex-col border-l">
