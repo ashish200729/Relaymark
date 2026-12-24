@@ -27,7 +27,7 @@ test("an app goes down and gets everything by itself once it is back, and the ot
   await expect(page.getByRole("status").filter({ hasText: "Test shop is offline, and 10 payments came in." })).toBeVisible();
   await expect(appCard(page, "Test emails")).toContainText("10 delivered");
   await expect(appCard(page, "Test shop")).toContainText("10 retrying");
-  await expect(appCard(page, "Test shop")).toContainText("Nothing is lost. Next try at");
+  await expect(appCard(page, "Test shop")).toContainText(/Nothing is lost\. Next try at .+ Relaymark keeps trying for 1 day, and needs you only after that\./);
   await expect(events(page)).toHaveCount(10);
 
   await scenario(page, "Bring it back").click();
