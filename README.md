@@ -47,11 +47,12 @@ Stripe, Shopify and GitHub cannot reach `localhost`. Until Relaymark is hosted, 
 | Answer | Meaning |
 | --- | --- |
 | 200 | Saved. `duplicate` is true when we already had it |
-| 400, 413 | Not JSON, or larger than 10 MB |
+| 400, 413 | Not JSON, JSON with more than 200,000 parts, or larger than 10 MB |
 | 401 | The signature does not match, or is more than 5 minutes old (Stripe) |
 | 403 | The source is disabled, or has no signing secret yet |
 | 404 | No source has this address |
-| 500, 503 | Not saved. Send it again |
+| 500, 503 | Not saved. Send it again. 503 also when too many large events arrive at once |
+| 507 | Not saved. The project has used its 100 MB |
 
 ## Receiving events from Relaymark
 
@@ -65,13 +66,16 @@ Relaymark sends each event to your app with `POST`: the same bytes and headers t
 
 Answer with any 2xx within 10 seconds to accept it. Anything else, a redirect too, is tried again after 10 seconds, 30 seconds, 1 minute, 5 minutes, 15 minutes, 30 minutes, 1 hour, and then every 2 hours. From the fifth wait on, each is up to 20% shorter or longer. A longer `Retry-After` is respected, up to 2 hours. This goes on for as long as the destination is set to: 1 hour, 1 day or 3 days from the first try, which is about 8, 20 or 44 tries. After that the event needs you. Sending it again starts from the beginning.
 
+When your app accepts an event again and others still have more than a minute to wait, all of them are tried at once, two at a time. This happens once for each outage. Events that arrive while a destination is disabled are kept, and sent once you enable it.
+
 **An event can arrive more than once, and not always in order.** That happens when your app accepted it but the answer got lost. Remember each `Relaymark-Delivery-Id` you handled, and ignore one you have seen.
 
 ## Environment variables
 
 | Name | Used by | Default |
 | --- | --- | --- |
-| `DATABASE_URL` | API, worker, migrations | none, required |
+| `DATABASE_URL` | API, worker, migrations | none, required. The direct address, not a transaction pooler |
+| `DATABASE_CONNECTIONS` | API, worker | `10`, at least `4`. The most database connections each may open. During a deploy the old and new versions both count, so use `5` if your database allows 20 |
 | `WEB_URL` | API, web | none, required. The address people open. It must start with `https` in production, or session cookies are sent without encryption |
 | `API_URL` | web, worker | none, required. Where they reach the API. The worker sends to the test apps there; use a private address if your host has one |
 | `AUTH_SECRET` | API | none, required. Signs session cookies; changing it signs everyone out |
@@ -90,7 +94,9 @@ Make a secret with `openssl rand -base64 32`.
 - "Offline" in the playground cuts the connection. With a proxy between the worker and the API, it can show as an answer from the proxy, such as 502.
 - An event is lost if Relaymark is down for longer than its sender keeps trying. Stripe and Shopify try again by themselves; GitHub does not, and has a "Redeliver" button.
 - A custom source has no signature, so anyone who knows its address can send it events. It recognises a repeated event only by a `webhook-id` or `idempotency-key` header.
-- Events are kept forever. There is no clean-up yet.
+- Events are kept forever. There is no clean-up yet, so each project can store 100 MB. After that its events are refused, and the source says why.
+- Events of a deleted Stripe source can no longer be signed, so an app that checks the signature refuses them.
+- The content security policy still allows inline scripts, because pages that are built in advance cannot carry a one-time code.
 - An app cannot check that an event from a custom source came from Relaymark. Destinations have no signing secret of their own yet.
 - Relaymark cannot send email yet, so nobody can reset a forgotten password, and sign-up does not check that an email is real.
 - For the same reason, the sign-up page says when an email already has an account.

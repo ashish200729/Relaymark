@@ -92,13 +92,15 @@ Add a folder or package only when code needs it.
 - A destination is a row in `apps`: a real address, or our test app when it has none. `routes` says which source goes to which destination.
 - Every change returns all sources and destinations. The workspace sends changes one at a time, so a late answer cannot undo a newer one.
 - A switch saves at once and goes back if saving fails (`useInstantSave`). A form keeps what was typed and says what went wrong (`useSubmit`).
-- Disabling keeps the settings, the address and the connections. A disabled source refuses events, and a disabled destination gets none.
+- Disabling keeps the settings, the address and the connections. A disabled source refuses events. A disabled destination gets none, but its deliveries are saved and wait until it is enabled.
 - To send anything to a person's address, use `sendEvent` from `packages/sending`. It connects only to public addresses, whether it is given a name or a number, follows no redirect, stops after 10 seconds and reads only the start of the answer.
 
 ## Receiving events
 
 - `POST /in/:token` on the web app is passed to the API. `services/receiving.ts` finds the source, checks the signature on the untouched body, reads the event and saves it.
-- Answer 200 only after the transaction has committed. The event, one delivery for each enabled destination and the job for each delivery are saved in that one transaction (`packages/db/src/receiving.ts`).
+- Answer 200 only after the transaction has committed. The event, one delivery for each connected destination and the job for each delivery are saved in that one transaction (`packages/db/src/receiving.ts`).
+- Receiving has connections of its own (`receivingDb`), so a slow page never keeps an event waiting. Large events take turns in `routes/receiving.ts`, still unread, and a parsed payload is dropped before the event is saved: several large ones at once would stop a small host.
+- A project can store `MAX_PROJECT_BYTES`. `services/storage.ts` counts now and then, not for each event.
 - The database stops duplicates, with a unique source and event ID. A repeat is answered 200 with `duplicate: true`.
 - Anything that only describes an event must never stop it from being saved. The describing code is wrapped for that reason.
 - `services/event-headers.ts` decides which headers are saved and which are shown. Headers with credentials are never saved, and signatures are never shown. The address of a source is a secret too, so the log hides it.
@@ -112,11 +114,15 @@ Add a folder or package only when code needs it.
 - `deliveries.job_id` names the one job that may make the next attempt. Every change of a delivery happens in `packages/db/src/deliveries.ts`, with the row locked and the job checked, so a job that runs twice or too late sends nothing.
 - A step and the job for the next step are saved in one transaction. Call `queue.open()` before the transaction starts, not inside it.
 - An attempt is saved before the request and finished after it. One that was never finished belonged to a worker that stopped: it counts as a failure and is tried again.
+- An answer is kept for 2 minutes while the database is away. A late yes counts until another attempt has started.
+- The worker makes more attempts at the same time (`CONCURRENCY`) than the apps of one project can take up (`PER_APP`), so one project cannot hold up another. Keep it that way when you change either.
+- `db.transaction` is our own in `client.ts`, because Drizzle loses a connection on which `begin` failed. Postgres ends a silent transaction after 5 seconds and a query after 10, in that order.
 - We promise "at least once", never "exactly once". The ids in the headers stay the same for every attempt.
 - `requeueStranded()` runs every 15 seconds and gives a job to every open delivery without one. A disabled destination holds its deliveries by giving up their jobs.
 - The worker is `runWorker()`, so tests run it with their own database. A test that changes delivery should end by reading what the app really received.
 - pg-boss is installed and updated by `pnpm db:migrate`. The API and the worker refuse to use an older version of its tables.
-- In the interface, "pending" is called Waiting, "delivering" is Sending and "failed" is Needs you.
+- In the interface, "pending" is called Waiting, "delivering" is Sending, "retrying" is Retrying and "failed" is Needs you. "On the way" is the first three together. Say "events" about one destination, and "deliveries" across several.
+- Wherever something is retried, `NextTries` says when the next try is and until when Relaymark goes on.
 
 ## Sending again
 
@@ -131,6 +137,7 @@ Add a folder or package only when code needs it.
 - `packages/db/src/outages.ts` groups failures while they are saved, by fixed rules that are written there. Only it writes incidents and notifications.
 - The numbers of an incident are counted from its deliveries each time it is read, never stored. Only a delivery that arrived counts as recovered.
 - Lock in this order: project, app, delivery, then the turn of the app (`takeTurns`).
+- The first time an app accepts something while others still wait for more than a minute, all of them are tried at once. `hurried_at` makes that happen once for each incident, so an app that always refuses one event is not flooded with it. A job on the `replay` queue names a replay or an incident.
 - There is one notification of each kind for an incident, however many events failed.
 - `nameIncident()` names an incident. The words come from what the app answered.
 
