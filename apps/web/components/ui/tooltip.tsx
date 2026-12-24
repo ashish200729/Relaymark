@@ -41,6 +41,11 @@ export function Tooltip({ text, side = "top", disabled = false, className = "inl
     bubble.current.style.top = `${above < EDGE ? target.bottom + GAP : above}px`;
   }
 
+  function showAfter(delay: number) {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(show, delay);
+  }
+
   function hide() {
     clearTimeout(timer.current);
     if (bubble.current?.matches(":popover-open")) bubble.current.hidePopover();
@@ -50,11 +55,15 @@ export function Tooltip({ text, side = "top", disabled = false, className = "inl
     <span
       className={className}
       onBlur={hide}
-      onFocus={(event) => event.target.matches(":focus-visible") && show()}
+      // A closing menu gives focus back while it is still closing, and the browser
+      // refuses to open one popover in the middle of another.
+      onFocus={(event) => {
+        if (event.target.matches(":focus-visible")) showAfter(0);
+      }}
       onKeyDown={(event: KeyboardEvent) => event.key === "Escape" && hide()}
       onPointerDown={hide}
       onPointerEnter={(event) => {
-        if (event.pointerType === "mouse") timer.current = setTimeout(show, OPEN_DELAY_MS);
+        if (event.pointerType === "mouse") showAfter(OPEN_DELAY_MS);
       }}
       onPointerLeave={hide}
       ref={anchor}
