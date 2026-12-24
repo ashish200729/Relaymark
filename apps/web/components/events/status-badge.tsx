@@ -1,6 +1,6 @@
+import type { DeliveryStatus } from "@relaymark/shared";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { cx } from "@/lib/cx";
-import type { DeliveryStatus } from "./types";
 
 // "Delivered" is deliberately quiet, so the few events that need someone stand out.
 const looks: Record<DeliveryStatus, { label: string; icon: IconName; className: string }> = {
@@ -8,6 +8,7 @@ const looks: Record<DeliveryStatus, { label: string; icon: IconName; className: 
   retrying: { label: "Retrying", icon: "retry", className: "bg-waiting-surface px-2 text-waiting" },
   waiting: { label: "Waiting", icon: "clock", className: "bg-muted px-2 text-soft-foreground" },
   delivered: { label: "Delivered", icon: "check", className: "text-muted-foreground" },
+  "not-sent": { label: "Not sent", icon: "minus", className: "text-muted-foreground" },
 };
 
 export function StatusBadge({ status }: { status: DeliveryStatus }) {

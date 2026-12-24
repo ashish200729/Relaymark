@@ -5,9 +5,9 @@ import { Time } from "@/components/ui/time";
 import { cx } from "@/lib/cx";
 import { RouteStatus } from "./route-mark";
 import { SourceGlyph } from "./source-kinds";
-import type { WebhookEvent } from "./types";
+import type { EventSummary } from "./types";
 
-interface EventTableProps<Event extends WebhookEvent> {
+interface EventTableProps<Event extends EventSummary> {
   events: Event[];
   // Leave it out for a list that is only for reading.
   selection?: { ids: ReadonlySet<string>; onChange: (ids: Set<string>) => void };
@@ -21,7 +21,7 @@ interface EventTableProps<Event extends WebhookEvent> {
 
 // What happened comes first, in plain words. It fits the space it is given:
 // beside an opened event it keeps only what is needed to choose the next one.
-export function EventTable<Event extends WebhookEvent>({ events, selection, openedId, hidesHeader = false, getHref, onOpen }: EventTableProps<Event>) {
+export function EventTable<Event extends EventSummary>({ events, selection, openedId, hidesHeader = false, getHref, onOpen }: EventTableProps<Event>) {
   const selectedIds = selection?.ids ?? new Set<string>();
   const selectedHere = events.filter((event) => selectedIds.has(event.id)).length;
   const allSelected = events.length > 0 && selectedHere === events.length;
@@ -108,7 +108,7 @@ export function EventTable<Event extends WebhookEvent>({ events, selection, open
                         {event.summary ?? event.type}
                       </Link>
                       <p className="flex gap-2 text-xs/5 text-muted-foreground @3xl:hidden">
-                        <span className="truncate font-mono">{event.type}</span>
+                        <span className={cx("truncate", event.summary && "font-mono")}>{event.summary ? event.type : event.source}</span>
                         <span className="@xl:hidden">
                           <Time iso={event.receivedAt} isShort withDate="if-not-today" />
                         </span>

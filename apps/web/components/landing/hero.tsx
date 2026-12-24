@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { StatusBadge } from "@/components/events/status-badge";
-import type { DeliveryStatus } from "@/components/events/types";
+import type { DeliveryStatus } from "@relaymark/shared";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/checkbox";
 import { cx } from "@/lib/cx";

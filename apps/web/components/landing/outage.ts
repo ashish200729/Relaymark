@@ -1,4 +1,4 @@
-import type { DeliveryStatus } from "@/components/events/types";
+import type { DeliveryStatus } from "@relaymark/shared";
 
 // A small model of an outage for the home page. Nothing is sent. Each step is a
 // fraction of a second, and the same steps always give the same result.

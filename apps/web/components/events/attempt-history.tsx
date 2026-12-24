@@ -1,8 +1,9 @@
+import type { Attempt } from "@relaymark/shared";
 import { Icon } from "@/components/ui/icon";
 import { Time } from "@/components/ui/time";
 import { cx } from "@/lib/cx";
 import { formatDuration } from "@/lib/format";
-import { describeResult, isSuccess, type Attempt } from "./types";
+import { describeResult, isSuccess } from "./types";
 
 function getWaitBefore(attempt: Attempt, previous: Attempt | undefined): string | undefined {
   if (!previous) return undefined;
@@ -55,7 +56,7 @@ function AttemptRow({ attempt, waited }: { attempt: Attempt; waited: string | un
 // Newest first: the latest answer is what someone fixing a problem looks for.
 export function AttemptHistory({ attempts }: { attempts: Attempt[] }) {
   if (attempts.length === 0) {
-    return <p className="text-sm text-muted-foreground">Not tried yet. The first try starts within seconds.</p>;
+    return <p className="text-sm text-muted-foreground">Not tried yet.</p>;
   }
   return (
     <ol className="divide-y">

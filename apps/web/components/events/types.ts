@@ -1,16 +1,7 @@
-import type { AttemptResult, SourceKind } from "@relaymark/shared";
+import { DELIVERY_STATUSES, type Attempt, type AttemptResult, type DeliveryStatus, type SourceKind } from "@relaymark/shared";
 
-// What the event components draw. The API will return these shapes; move them to
-// packages/shared when it does.
-export type DeliveryStatus = "needs-you" | "retrying" | "waiting" | "delivered";
-
-export interface Attempt {
-  number: number;
-  startedAt: string;
-  durationMs: number;
-  result: AttemptResult;
-}
-
+// What the event components draw. Both what the API returns and the samples fit
+// these shapes.
 export interface Delivery {
   id: string;
   app: string;
@@ -19,23 +10,25 @@ export interface Delivery {
   nextAttemptAt?: string;
 }
 
-export interface WebhookEvent {
+// Enough to list an event.
+export interface EventSummary {
   id: string;
   source: string;
   kind?: SourceKind;
   type: string;
   // What it means in plain words, such as who paid. Not every event says.
-  summary?: string;
+  summary?: string | null;
   receivedAt: string;
+  deliveries: Pick<Delivery, "id" | "status">[];
+}
+
+export interface WebhookEvent extends EventSummary {
   payload: string;
   deliveries: Delivery[];
 }
 
-const byUrgency: DeliveryStatus[] = ["needs-you", "retrying", "waiting", "delivered"];
-
-export function getMostUrgentStatus(deliveries: Delivery[]): DeliveryStatus {
-  return byUrgency.find((status) => deliveries.some((delivery) => delivery.status === status)) ?? "waiting";
-}
+export const getMostUrgentStatus = (deliveries: Pick<Delivery, "status">[]): DeliveryStatus =>
+  DELIVERY_STATUSES.find((status) => deliveries.some((delivery) => delivery.status === status)) ?? "not-sent";
 
 const statusNames: Record<number, string> = {
   200: "OK",

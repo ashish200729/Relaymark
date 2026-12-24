@@ -30,10 +30,17 @@ function Line({ text }: { text: string }) {
   );
 }
 
-export function PayloadViewer({ payload }: { payload: string }) {
+interface PayloadViewerProps {
+  payload: string;
+  // How large it really is, when only the start of it is here.
+  bytes?: number;
+}
+
+export function PayloadViewer({ payload, bytes }: PayloadViewerProps) {
   const [expanded, setExpanded] = useState(false);
   const lines = useMemo(() => toLines(payload), [payload]);
   const size = useMemo(() => new TextEncoder().encode(payload).length, [payload]);
+  const isCut = bytes !== undefined && bytes > size;
   const visible = lines.slice(0, expanded ? MAX_LINES : PREVIEW_LINES);
   const isLong = lines.length > PREVIEW_LINES;
 
@@ -42,7 +49,9 @@ export function PayloadViewer({ payload }: { payload: string }) {
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
       <div className="flex items-center justify-between border-b py-1 pr-1.5 pl-4 text-ui text-muted-foreground">
-        <span className="tabular-nums">{formatBytes(size)}</span>
+        <span className="tabular-nums">
+          {isCut ? `The first ${formatBytes(size)} of ${formatBytes(bytes)}` : formatBytes(bytes ?? size)}
+        </span>
         <CopyButton text={payload} />
       </div>
       <pre

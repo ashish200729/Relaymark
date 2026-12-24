@@ -1,9 +1,10 @@
+import type { DeliveryStatus } from "@relaymark/shared";
 import type { ReactNode } from "react";
 import { Time } from "@/components/ui/time";
 import { cx } from "@/lib/cx";
 import { formatBytes, formatCount, formatDuration } from "@/lib/format";
 import { StatusBadge } from "./status-badge";
-import { describeResult, type Delivery, type DeliveryStatus, type WebhookEvent } from "./types";
+import { describeResult, type Delivery, type WebhookEvent } from "./types";
 
 // The line itself carries the status, so it reads without colour: solid means
 // it arrived, dashed means still trying, and a stopped line never got there.
@@ -12,6 +13,7 @@ const lines: Record<DeliveryStatus, string> = {
   waiting: "border-t border-dotted border-control",
   retrying: "border-t border-dashed border-waiting",
   "needs-you": "border-t-2 border-attention",
+  "not-sent": "border-t border-dotted border-control",
 };
 
 // A dot on the line. On narrow screens the line runs down the left side; on wide
@@ -37,6 +39,7 @@ function Stop({ title, isFirst = false, children }: { title: string; isFirst?: b
 }
 
 export function describeDelivery(delivery: Delivery): ReactNode {
+  if (delivery.status === "not-sent") return "This destination was deleted before the event reached it";
   const last = delivery.attempts.at(-1);
   if (!last) return "Not tried yet";
   const tries = formatCount(delivery.attempts.length, "try", "tries");

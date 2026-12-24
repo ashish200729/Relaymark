@@ -1,5 +1,8 @@
+import type { DeliveryStatus } from "@relaymark/shared";
 import { cx } from "@/lib/cx";
-import { getMostUrgentStatus, type Delivery, type DeliveryStatus } from "./types";
+import { getMostUrgentStatus, type Delivery } from "./types";
+
+type Ending = Pick<Delivery, "id" | "status">;
 
 // Our logo, telling the story of one event: a line that arrives, then branches
 // to each app. How a branch ends says what happened, so it reads without colour.
@@ -11,6 +14,7 @@ const colors: Record<DeliveryStatus, string> = {
   waiting: "text-control",
   retrying: "text-waiting",
   "needs-you": "text-attention",
+  "not-sent": "text-control",
 };
 
 function Branch({ status, y }: { status: DeliveryStatus; y: number }) {
@@ -31,9 +35,11 @@ function Branch({ status, y }: { status: DeliveryStatus; y: number }) {
   );
 }
 
-export function RouteMark({ deliveries, className }: { deliveries: Delivery[]; className?: string }) {
-  const gap = deliveries.length > 2 ? 5.5 : 8;
-  const first = HEIGHT / 2 - (gap * (Math.min(deliveries.length, 3) - 1)) / 2;
+export function RouteMark({ deliveries, className }: { deliveries: Ending[]; className?: string }) {
+  // Without a destination there is no branch: the line stops at us.
+  const branches = deliveries.filter(({ status }) => status !== "not-sent").slice(0, 3);
+  const gap = branches.length > 2 ? 5.5 : 8;
+  const first = HEIGHT / 2 - (gap * (branches.length - 1)) / 2;
   return (
     <svg
       aria-hidden="true"
@@ -50,7 +56,7 @@ export function RouteMark({ deliveries, className }: { deliveries: Delivery[]; c
         <circle cx="3" cy="8" fill="currentColor" r="2" strokeWidth="0" />
         <path d="M5 8h4" />
       </g>
-      {deliveries.slice(0, 3).map(({ id, status }, index) => (
+      {branches.map(({ id, status }, index) => (
         <Branch key={id} status={status} y={first + index * gap} />
       ))}
     </svg>
@@ -62,10 +68,11 @@ export const statusWords: Record<DeliveryStatus, { label: string; className: str
   retrying: { label: "Retrying", className: "text-waiting" },
   waiting: { label: "Waiting", className: "text-soft-foreground" },
   delivered: { label: "Delivered", className: "text-muted-foreground" },
+  "not-sent": { label: "Not sent", className: "text-muted-foreground" },
 };
 
 // The mark and the word for the most urgent of an event's deliveries.
-export function RouteStatus({ deliveries }: { deliveries: Delivery[] }) {
+export function RouteStatus({ deliveries }: { deliveries: Ending[] }) {
   const { label, className } = statusWords[getMostUrgentStatus(deliveries)];
   return (
     <span className={cx("flex items-center gap-2 text-ui font-medium whitespace-nowrap", className)}>
