@@ -162,3 +162,13 @@ test("a payload of one enormous line does not fill the page", async ({ page, per
   await expect(received).toContainText("Copy takes all of it.");
   expect((await received.boundingBox())?.height).toBeLessThan(700);
 });
+
+test("a section that is new since someone sorted the sidebar takes the place it has by default", async ({ page, person, context, baseURL }) => {
+  await person.finishSetup(["custom"]);
+  const names = () => sidebar(page).getByRole("list", { name: "Sections" }).getByRole("link").allTextContents();
+  // Sorted before there was a page for what needs someone.
+  await context.addCookies([{ name: "section-order", value: "overview.incidents.events.sources.destinations.playground", url: `${baseURL}/dashboard` }]);
+  await page.goto("/dashboard");
+  await expect(headline(page)).toHaveText("Ready for the first event.");
+  expect(await names()).toEqual(["Overview", "Incidents", "Needs you", "Events", "Sources", "Destinations", "Playground"]);
+});
