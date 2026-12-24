@@ -53,7 +53,7 @@ function AttemptRow({ attempt, first, waited }: { attempt: ShownAttempt; first: 
         </p>
         {body && (
           <details className="group mt-1.5">
-            <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded text-ui font-medium text-soft-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <summary className="touch-target inline-flex cursor-pointer list-none items-center gap-1 rounded text-ui font-medium text-soft-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
               <Icon className="transition-transform duration-150 group-open:rotate-90" name="chevronRight" size={12} />
               What came back
             </summary>

@@ -99,7 +99,7 @@ function DeliveryBlock({ delivery, onResend }: { delivery: Delivery; onResend?: 
           onToggle={(change) => setIsOpen(change.currentTarget.open)}
           open={isOpen}
         >
-          <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 px-4 text-xs text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
+          <summary className="flex h-9 pointer-coarse:h-11 cursor-pointer list-none items-center gap-1.5 px-4 text-xs text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
             <Icon className="transition-transform duration-150 group-open:rotate-90" name="chevronRight" size={12} />
             {delivery.attempts.length === 1 ? "The first try" : `All ${delivery.attempts.length} tries`}
           </summary>

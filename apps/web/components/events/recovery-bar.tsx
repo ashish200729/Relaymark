@@ -49,7 +49,7 @@ export function RecoveryBar({ selection, replay, onDismiss }: RecoveryBarProps) 
   const shown = open ? { selection, replay } : last;
   const isReplay = shown.selection === undefined;
 
-  const view = "col-start-1 row-start-1 flex min-h-7 flex-wrap items-center gap-x-1 gap-y-2 transition duration-300 ease-out";
+  const view = "col-start-1 row-start-1 flex min-h-7 items-center gap-x-1 gap-y-2 transition duration-300 ease-out";
 
   return (
     <div
@@ -65,13 +65,13 @@ export function RecoveryBar({ selection, replay, onDismiss }: RecoveryBarProps) 
       role="region"
     >
       <div className="grid">
-        <div className={cx(view, isReplay && "invisible -translate-y-2 opacity-0")} inert={isReplay}>
+        <div className={cx(view, "flex-wrap", isReplay && "invisible -translate-y-2 opacity-0")} inert={isReplay}>
           <p className="mr-auto font-medium tabular-nums" role="status">
             {shown.selection?.label}
           </p>
           {shown.selection?.actions}
         </div>
-        <div className={cx(view, "flex-nowrap", !isReplay && "invisible translate-y-2 opacity-0")} inert={!isReplay}>
+        <div className={cx(view, !isReplay && "invisible translate-y-2 opacity-0")} inert={!isReplay}>
           {shown.replay && (
             <>
               <span className="mr-1.5 shrink-0">

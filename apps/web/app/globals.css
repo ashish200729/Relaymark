@@ -208,7 +208,8 @@
     &::after {
       content: "";
       position: absolute;
-      inset: -6px;
+      /* At least 44 pixels each way, and a little more than the control itself. */
+      inset: min(-6px, calc((100% - 44px) / 2));
     }
   }
 }

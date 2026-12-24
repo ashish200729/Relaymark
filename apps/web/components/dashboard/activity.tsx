@@ -42,7 +42,7 @@ export function Activity({ day }: { day: Day }) {
 
   return (
     <section aria-label="The last 24 hours" className="rounded-2xl border">
-      <dl className="flex flex-wrap gap-x-6 gap-y-2 border-b px-4 py-3.5 text-ui sm:px-6">
+      <dl className="flex flex-wrap gap-x-6 gap-y-2 border-b px-4 py-3.5 text-ui sm:px-6 pointer-coarse:gap-y-0 pointer-coarse:py-0.5">
         {order.map((outcome) => (
           <Key {...outcomes[outcome]} key={outcome} value={total[outcome]} />
         ))}
@@ -121,7 +121,7 @@ function Key({ label, value, href, bar }: { label: string; value: number; href: 
     <div className="flex items-center gap-2">
       <span aria-hidden="true" className={cx("size-2 shrink-0 rounded-xs", bar)} />
       <dt>
-        <Link className="rounded text-muted-foreground transition-colors duration-150 hover:text-foreground" href={`/dashboard/events${href}`}>
+        <Link className="inline-block rounded text-muted-foreground transition-colors duration-150 hover:text-foreground pointer-coarse:py-3" href={`/dashboard/events${href}`}>
           {label}
         </Link>
       </dt>

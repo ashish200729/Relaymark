@@ -19,19 +19,21 @@ export function FilterPills<Value extends string>({ label, options, value, onCha
   return (
     <div
       aria-label={label}
-      className="group/pills relative -m-1 flex max-w-[calc(100%+0.5rem)] gap-1 overflow-x-auto p-1"
+      className="group/pills relative -mx-1 -my-1.5 flex max-w-[calc(100%+0.5rem)] gap-1 overflow-x-auto px-1 py-1.5"
       ref={track}
       role="radiogroup"
     >
       <span
         aria-hidden="true"
-        className="absolute top-1 left-0 h-8 w-(--indicator-width) translate-x-(--indicator-x) rounded-lg bg-accent ease-spring group-data-ready/pills:transition-[translate,width] group-data-ready/pills:duration-[420ms]"
+        className="absolute top-1.5 left-0 h-8 w-(--indicator-width) translate-x-(--indicator-x) rounded-lg bg-accent ease-spring group-data-ready/pills:transition-[translate,width] group-data-ready/pills:duration-[420ms]"
       />
       {options.map((option) => (
         <label
           className={cx(
             "relative flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-ui font-medium transition duration-200 ease-out active:scale-[0.96]",
             "has-focus-visible:outline-2 has-focus-visible:outline-foreground",
+            // As high as a finger needs, without looking it.
+            "pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5",
             option.value === value ? "text-foreground" : "text-muted-foreground hover:text-foreground",
           )}
           data-selected={option.value === value}

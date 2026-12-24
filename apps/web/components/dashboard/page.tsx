@@ -25,7 +25,7 @@ export function DashboardPage({ title, parent, actions, isFilled = false, childr
         <SidebarToggle />
         {parent && (
           <>
-            <Link className="rounded-md px-1 text-ui text-muted-foreground transition-colors hover:text-foreground" href={parent.href}>
+            <Link className="touch-target rounded-md px-1 text-ui text-muted-foreground transition-colors hover:text-foreground" href={parent.href}>
               {parent.label}
             </Link>
             <Icon className="shrink-0 text-control" name="chevronRight" size={12} />

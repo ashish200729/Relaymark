@@ -23,7 +23,7 @@ export function Answers({ reasons, affected }: { reasons: IncidentReason[]; affe
               </div>
               {body && (
                 <details className="group mt-1.5" open={index === 0}>
-                  <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded font-medium text-soft-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+                  <summary className="touch-target inline-flex cursor-pointer list-none items-center gap-1 rounded font-medium text-soft-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
                     <Icon className="transition-transform duration-150 group-open:rotate-90" name="chevronRight" size={12} />
                     The latest answer
                   </summary>

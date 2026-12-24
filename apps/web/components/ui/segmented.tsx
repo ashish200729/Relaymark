@@ -32,6 +32,8 @@ export function Segmented<Value extends string>({ label, options, value, onChang
           className={cx(
             "relative flex h-8 cursor-pointer items-center justify-center rounded-lg px-3 text-ui font-medium transition duration-200 ease-out active:scale-[0.96]",
             "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-foreground",
+            // As high as a finger needs, without looking it.
+            "pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5",
             option.value === value ? "text-foreground" : "text-muted-foreground hover:text-foreground",
           )}
           key={option.value}

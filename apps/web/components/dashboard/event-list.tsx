@@ -347,7 +347,7 @@ export function EventList() {
         <div className="relative flex min-w-0 flex-1 flex-col">
           <div className="flex shrink-0 flex-col gap-2 border-b px-4 py-2.5 sm:px-5">
             <SearchInput {...searchBox} className="md:hidden" />
-            <div className="-m-1 flex min-w-0 items-center gap-2 scroll-fade-x overflow-x-auto p-1">
+            <div className="-mx-1 -my-2 flex min-w-0 items-center gap-2 scroll-fade-x overflow-x-auto px-1 py-2">
               <div className="shrink-0">
                 <FilterPills
                   label="Status"

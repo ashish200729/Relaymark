@@ -90,7 +90,8 @@ export function ResendDialog({ question, onSend, onClose }: ResendDialogProps) {
       title={`Resend ${countDeliveries(deliveries)}?`}
     >
       <p className="text-sm text-pretty text-soft-foreground">
-        {deliveries === 1 ? "It belongs" : "They belong"} to {formatCount(events, "event")}. {deliveries === 1 ? "It goes" : "They go"} out now, a few
+        {events < deliveries && `They belong to ${formatCount(events, "event")}. `}
+        {deliveries === 1 ? "It goes" : "They go"} out now, a few
         at a time. What already arrived is left alone. If one fails again, Relaymark keeps trying for {howLong}, and needs you only after that.
       </p>
       <ul className="mt-4 max-h-60 scroll-fade overflow-y-auto rounded-xl border text-sm">
