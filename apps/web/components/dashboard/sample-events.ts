@@ -1,6 +1,5 @@
-import { SOURCE_KINDS, type App, type Source } from "@relaymark/shared";
-import { getSourceName } from "@/components/events/source-kinds";
-import { isSuccess, type Attempt, type AttemptResult } from "@/components/events/types";
+import type { AttemptResult, Destination, SourceKind } from "@relaymark/shared";
+import { isSuccess, type Attempt } from "@/components/events/types";
 import {
   createRandom,
   makeChecks,
@@ -14,13 +13,16 @@ import {
   makeRefund,
   makeShippedOrder,
   makeStockChange,
+  pick,
   type Moment,
   type Random,
 } from "./workspace/moments";
-import type { DashboardDelivery, DashboardEvent, DashboardSource, Destination, Incident } from "./workspace/types";
+import { getDestinationsFor, getSending } from "./find-routes";
+import type { DashboardDelivery, DashboardEvent, DashboardSource, Incident } from "./workspace/types";
 
 // Relaymark does not receive webhooks yet. This makes up one day at a small
-// shop, so every page can be seen with believable data. When the API can list
+// shop, sent along the real routes someone set up, so the pages about events can
+// be seen with believable data. When the API can list
 // real events, read those instead and delete this file and workspace/.
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -41,32 +43,6 @@ export const answers = {
   },
 } satisfies Record<string, AttemptResult>;
 
-export function getSources(sources: Source[]): DashboardSource[] {
-  const theirs = sources.map((source) => ({
-    id: source.id,
-    kind: source.kind,
-    name: getSourceName(source),
-    address: source.address,
-    isConnected: source.isConnected,
-    isSample: false,
-  }));
-  const missing = SOURCE_KINDS.filter((kind) => !sources.some((source) => source.kind === kind));
-  const made = missing.map((kind) => ({
-    id: `sample-${kind}`,
-    kind,
-    name: kind === "custom" ? "Warehouse scanner" : getSourceName({ kind }),
-    address: null,
-    isConnected: true,
-    isSample: true,
-  }));
-  return [...theirs, ...made];
-}
-
-export const getDestinations = (app: App | null): [Destination, Destination] => [
-  { id: "app", name: app?.name ?? "App", url: app?.url ?? null, isSample: false },
-  { id: "fulfilment", name: "Fulfilment", url: "https://fulfilment.example.com/webhooks", isSample: true },
-];
-
 interface Problem {
   incident: Incident;
   // Only this kind of event fails, or everything does.
@@ -77,42 +53,58 @@ interface Problem {
   durationMs: number;
 }
 
-function makeProblems(now: number, [shop, fulfilment]: [Destination, Destination]): Problem[] {
+// The event that keeps failing, for the first kind of source a destination has.
+const failures: [SourceKind, { type: string; noun: string }][] = [
+  ["stripe", { type: "checkout.session.completed", noun: "payment" }],
+  ["shopify", { type: "orders/create", noun: "new order" }],
+  ["github", { type: "push", noun: "push" }],
+  ["custom", { type: "stock.changed", noun: "stock change" }],
+];
+
+function makeProblems(now: number, sending: DashboardSource[], destinations: Destination[]): Problem[] {
   const since = (hours: number) => now - hours * HOUR;
   const at = (time: number) => new Date(time).toISOString();
-  return [
-    {
-      incident: {
-        id: "3",
-        destinationId: shop.id,
-        title: `${shop.name} fails on every payment`,
-        cause: "It answers 500 to each checkout.session.completed event. Everything else still arrives.",
-        startedAt: at(since(1.9)),
+  const receiving = destinations.filter(({ id }) => sending.some((source) => getDestinationsFor(source, destinations).some((to) => to.id === id)));
+  const [first, second] = receiving;
+  const problems: Problem[] = [];
+  const failure = failures.find(([kind]) => sending.some((source) => source.kind === kind && first && source.destinationIds.includes(first.id)))?.[1];
+  if (first && failure) {
+    problems.push(
+      {
+        incident: {
+          id: "3",
+          destinationId: first.id,
+          title: `${first.name} fails on every ${failure.noun}`,
+          cause: `It answers 500 to each ${failure.type} event. Everything else still arrives.`,
+          startedAt: at(since(1.9)),
+        },
+        type: failure.type,
+        from: since(1.9),
+        to: Infinity,
+        answer: answers.crashed,
+        durationMs: 64,
       },
-      type: "checkout.session.completed",
-      from: since(1.9),
-      to: Infinity,
-      answer: answers.crashed,
-      durationMs: 64,
-    },
-    {
-      incident: {
-        id: "2",
-        destinationId: shop.id,
-        title: `${shop.name} was offline for 20 minutes`,
-        cause: "It refused every connection. We kept trying, and it all arrived once the app was back.",
-        startedAt: at(since(8.4)),
+      {
+        incident: {
+          id: "2",
+          destinationId: first.id,
+          title: `${first.name} was offline for 20 minutes`,
+          cause: "It refused every connection. We kept trying, and it all arrived once the app was back.",
+          startedAt: at(since(8.4)),
+        },
+        from: since(8.4),
+        to: since(8.4) + 20 * MINUTE,
+        answer: answers.refused,
+        durationMs: 21,
       },
-      from: since(8.4),
-      to: since(8.4) + 20 * MINUTE,
-      answer: answers.refused,
-      durationMs: 21,
-    },
-    {
+    );
+  }
+  if (second) {
+    problems.push({
       incident: {
         id: "1",
-        destinationId: fulfilment.id,
-        title: `${fulfilment.name} was too slow to answer`,
+        destinationId: second.id,
+        title: `${second.name} was too slow to answer`,
         cause: "It took longer than 10 seconds for half an hour. Nothing was lost, and no other app had to wait.",
         startedAt: at(since(15.2)),
       },
@@ -120,8 +112,9 @@ function makeProblems(now: number, [shop, fulfilment]: [Destination, Destination
       to: since(15.2) + 30 * MINUTE,
       answer: answers.tooSlow,
       durationMs: 10 * SECOND,
-    },
-  ];
+    });
+  }
+  return problems;
 }
 
 // Plays out every try, up to now.
@@ -154,7 +147,7 @@ function deliver(random: Random, id: string, type: string, receivedAt: number, n
     const attempt: Attempt = {
       number: delivery.attempts.length + 1,
       startedAt: new Date(startedAt).toISOString(),
-      durationMs: Math.round((problem?.durationMs ?? 110) + random() * (to.id === "app" ? 90 : 210)),
+      durationMs: Math.round((problem?.durationMs ?? 110) + random() * 150),
       result: problem?.answer ?? (isHiccup ? answers.gateway : answers.ok),
     };
     delivery.attempts.push(attempt);
@@ -185,25 +178,20 @@ export function makeEvent(
   id: string,
   moment: Moment,
   receivedAt: number,
-  sources: DashboardSource[],
+  source: DashboardSource,
 ): Omit<DashboardEvent, "deliveries"> {
-  const source = sources.find(({ kind }) => kind === moment.kind);
   const { body, ...rest } = moment;
   return {
     ...rest,
     id,
-    sourceId: source?.id ?? moment.kind,
-    source: source?.name ?? moment.kind,
+    sourceId: source.id,
+    source: source.name,
     receivedAt: new Date(receivedAt).toISOString(),
     payload: JSON.stringify(body),
     headers: makeHeaders(random, moment),
     isTest: false,
   };
 }
-
-// Code changes only matter to the shop itself.
-export const getDestinationsFor = (kind: Moment["kind"], destinations: Destination[]) =>
-  kind === "github" ? destinations.slice(0, 1) : destinations;
 
 // Busiest a couple of hours ago, and quiet twelve hours before that.
 const getPace = (hoursAgo: number) => 1 + 0.55 * Math.cos(((hoursAgo - 2) / 24) * 2 * Math.PI);
@@ -231,19 +219,21 @@ function makeMoments(random: Random, now: number): [at: number, moment: Moment][
 // The server and the browser draw the same minute.
 export const getThisMinute = () => Math.floor(Date.now() / MINUTE) * MINUTE;
 
-// The last 24 hours, newest first.
-export function makeHistory(now: number, sources: DashboardSource[], destinations: [Destination, Destination]) {
+// The last 24 hours, newest first. Only what the sources that are set up would send.
+export function makeHistory(now: number, sources: DashboardSource[], destinations: Destination[]) {
   const random = createRandom(20_261_222);
-  const problems = makeProblems(now, destinations);
-  const events = makeMoments(random, now).map(([receivedAt, moment]): DashboardEvent => {
+  const sending = getSending(sources, destinations);
+  const problems = makeProblems(now, sending, destinations);
+  const events = makeMoments(random, now).flatMap(([receivedAt, moment]): DashboardEvent[] => {
+    const senders = sending.filter(({ kind }) => kind === moment.kind);
+    if (senders.length === 0) return [];
+    const source = pick(random, senders);
     const id = `evt_${makeId(random)}`;
-    const event = makeEvent(random, id, moment, receivedAt, sources);
-    return {
-      ...event,
-      deliveries: getDestinationsFor(moment.kind, destinations).map((to) =>
-        deliver(random, id, moment.type, receivedAt, now, to, problems),
-      ),
-    };
+    const event = makeEvent(random, id, moment, receivedAt, source);
+    const deliveries = getDestinationsFor(source, destinations).map((to) =>
+      deliver(random, id, moment.type, receivedAt, now, to, problems),
+    );
+    return [{ ...event, deliveries }];
   });
   return { events, incidents: problems.map(({ incident }) => incident) };
 }

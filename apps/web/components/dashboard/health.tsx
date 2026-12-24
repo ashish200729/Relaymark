@@ -1,4 +1,3 @@
-import type { DeliveryStatus } from "@/components/events/types";
 import { cx } from "@/lib/cx";
 import type { DashboardDelivery, DashboardEvent } from "./workspace/types";
 
@@ -65,12 +64,4 @@ export function HealthKey() {
       ))}
     </ul>
   );
-}
-
-export function getTypicalAnswerMs(deliveries: DashboardDelivery[]): number | undefined {
-  const durations = deliveries
-    .filter(({ status }) => status === "delivered" satisfies DeliveryStatus)
-    .map(({ attempts }) => attempts.at(-1)?.durationMs ?? 0)
-    .toSorted((a, b) => a - b);
-  return durations[Math.floor(durations.length / 2)];
 }

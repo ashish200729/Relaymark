@@ -1,23 +1,7 @@
-import type { SourceKind } from "@relaymark/shared";
-import type { AttemptResult, Delivery, WebhookEvent } from "@/components/events/types";
+import type { AttemptResult, ConnectedSource, SourceKind, TestAppBehaviour } from "@relaymark/shared";
+import type { Delivery, WebhookEvent } from "@/components/events/types";
 
-export interface DashboardSource {
-  id: string;
-  kind: SourceKind;
-  name: string;
-  address: string | null;
-  isConnected: boolean;
-  // Made up, to stand beside the ones someone really set up.
-  isSample: boolean;
-}
-
-export interface Destination {
-  id: string;
-  name: string;
-  // Without an address of its own, it is our test app.
-  url: string | null;
-  isSample: boolean;
-}
+export type DashboardSource = ConnectedSource & { name: string };
 
 export interface DashboardDelivery extends Delivery {
   destinationId: string;
@@ -49,4 +33,4 @@ export interface Incident {
   startedAt: string;
 }
 
-export type Behaviour = "works" | "slow" | "fails" | "offline";
+export type Behaviours = Record<string, TestAppBehaviour>;

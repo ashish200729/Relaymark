@@ -1,20 +1,23 @@
 "use client";
 
+import type { Destination } from "@relaymark/shared";
 import { useMemo, useState } from "react";
 import { statusWords } from "@/components/events/route-mark";
 import { SourceGlyph } from "@/components/events/source-kinds";
 import type { DeliveryStatus } from "@/components/events/types";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
 import { Icon } from "@/components/ui/icon";
 import { Segmented } from "@/components/ui/segmented";
 import { cx } from "@/lib/cx";
 import { formatCount } from "@/lib/format";
+import { BehaviourChoice } from "./behaviour-choice";
 import { EventsOf } from "./event-panel";
 import { getDeliveriesTo } from "./health";
 import { Intro } from "./intro";
+import { getDestinationsFor, getSending } from "./find-routes";
 import { presets, type Preset } from "./workspace/simulation";
-import type { Behaviour, DashboardEvent, Destination } from "./workspace/types";
+import type { DashboardEvent } from "./workspace/types";
 import { useWorkspace } from "./workspace/workspace";
 
 const counts = [
@@ -22,13 +25,6 @@ const counts = [
   { value: "10", label: "10" },
   { value: "100", label: "100" },
 ] as const;
-
-const behaviours: { value: Behaviour; label: string; note: string }[] = [
-  { value: "works", label: "Works", note: "Accepts every event at once." },
-  { value: "slow", label: "Slow", note: "Takes 7 seconds to answer." },
-  { value: "fails", label: "Fails", note: "Answers 500. We try three times, seconds apart." },
-  { value: "offline", label: "Offline", note: "Refuses to connect. We try three times, seconds apart." },
-];
 
 const presetList = Object.entries(presets) as [Preset, (typeof presets)[Preset]][];
 
@@ -41,10 +37,16 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function EventChoice({ value, onChange }: { value: Preset; onChange: (preset: Preset) => void }) {
+interface EventChoiceProps {
+  options: typeof presetList;
+  value: Preset;
+  onChange: (preset: Preset) => void;
+}
+
+function EventChoice({ options, value, onChange }: EventChoiceProps) {
   return (
     <div aria-label="Event to send" className="flex flex-col gap-0.5" role="radiogroup">
-      {presetList.map(([preset, { kind, label, type }]) => (
+      {options.map(([preset, { kind, label, type }]) => (
         <label
           className={cx(
             "-mx-2.5 flex h-10 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-ui transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-foreground pointer-coarse:h-11",
@@ -108,10 +110,16 @@ function Progress({ destination, sent }: { destination: Destination; sent: Dashb
 }
 
 export function Playground() {
-  const { destinations, behaviours: chosen, setBehaviour, send, events } = useWorkspace();
-  const [preset, setPreset] = useState<Preset>("payment");
+  const { sources, destinations: all, send, events } = useWorkspace();
+  const [chosen, setChosen] = useState<Preset>("payment");
   const [count, setCount] = useState<(typeof counts)[number]["value"]>("10");
   const sent = useMemo(() => events.filter(({ isTest }) => isTest), [events]);
+  const sending = getSending(sources, all);
+  const destinations = all.filter(({ id }) => sending.some((source) => getDestinationsFor(source, all).some((to) => to.id === id)));
+  // Only what the sources that are set up can send.
+  const options = presetList.filter(([, { kind }]) => sending.some((source) => source.kind === kind));
+  const preset = options.find(([value]) => value === chosen)?.[0] ?? options[0]?.[0];
+  const [first, second] = destinations;
 
   return (
     <>
@@ -119,55 +127,59 @@ export function Playground() {
         Send sample events, choose how each destination answers, and watch what happens to them. It all runs in this browser:
         nothing is sent to your app.
       </Intro>
-      <div className="mt-10 grid gap-10 lg:grid-cols-[21rem_minmax(0,1fr)] lg:gap-12">
-        <div>
-          <Group title="How destinations answer">
-            <div className="flex flex-col gap-5">
-              {destinations.map(({ id, name }) => {
-                const behaviour = chosen[id] ?? "works";
-                return (
-                  <div key={id}>
-                    <p className="mb-1.5 truncate text-ui text-soft-foreground">{name}</p>
-                    <Segmented isWide label={`How ${name} answers`} onChange={(next) => setBehaviour(id, next)} options={behaviours} value={behaviour} />
-                    <p className="mt-1.5 text-xs/5 text-muted-foreground">{behaviours.find(({ value }) => value === behaviour)?.note}</p>
-                  </div>
-                );
-              })}
-            </div>
-          </Group>
-          <Group title="What to send">
-            <EventChoice onChange={setPreset} value={preset} />
-          </Group>
-        </div>
-        <section aria-label="What happened to them" className="min-w-0">
-          <div className="mb-4 flex flex-wrap items-center gap-3">
-            <Segmented label="How many" onChange={setCount} options={counts} value={count} />
-            <Button className="min-w-36" onClick={() => send({ preset, count: Number(count) })} variant="primary">
-              <Icon name="send" />
-              Send {formatCount(Number(count), "event")}
-            </Button>
-            {sent.length > 0 && (
-              <p className="ml-auto text-ui text-muted-foreground tabular-nums">{formatCount(sent.length, "event")} sent so far</p>
-            )}
-          </div>
-          {sent.length > 0 ? (
-            <>
-              <div className="mb-4 divide-y rounded-2xl border">
+      {preset ? (
+        <div className="mt-10 grid gap-10 lg:grid-cols-[21rem_minmax(0,1fr)] lg:gap-12">
+          <div>
+            <Group title="How destinations answer">
+              <div className="flex flex-col gap-5">
                 {destinations.map((destination) => (
-                  <Progress destination={destination} key={destination.id} sent={sent} />
+                  <div key={destination.id}>
+                    <p className="mb-1.5 truncate text-ui text-soft-foreground">{destination.name}</p>
+                    <BehaviourChoice destination={destination} />
+                  </div>
                 ))}
               </div>
-              <EventsOf events={sent} />
-            </>
-          ) : (
-            <div className="grid min-h-88 place-items-center rounded-2xl border border-dashed border-border-strong">
-              <EmptyState title="Nothing sent yet">
-                Set {destinations[0]?.name} to Offline and send 10 events. The other destination will not notice.
-              </EmptyState>
+            </Group>
+            <Group title="What to send">
+              <EventChoice onChange={setChosen} options={options} value={preset} />
+            </Group>
+          </div>
+          <section aria-label="What happened to them" className="min-w-0">
+            <div className="mb-4 flex flex-wrap items-center gap-3">
+              <Segmented label="How many" onChange={setCount} options={counts} value={count} />
+              <Button className="min-w-36" onClick={() => send({ preset, count: Number(count) })} variant="primary">
+                <Icon name="send" />
+                Send {formatCount(Number(count), "event")}
+              </Button>
+              {sent.length > 0 && (
+                <p className="ml-auto text-ui text-muted-foreground tabular-nums">{formatCount(sent.length, "event")} sent so far</p>
+              )}
             </div>
-          )}
-        </section>
-      </div>
+            {sent.length > 0 ? (
+              <>
+                <div className="mb-4 divide-y rounded-2xl border">
+                  {destinations.map((destination) => (
+                    <Progress destination={destination} key={destination.id} sent={sent} />
+                  ))}
+                </div>
+                <EventsOf events={sent} />
+              </>
+            ) : (
+              <div className="grid min-h-88 place-items-center rounded-2xl border border-dashed border-border-strong">
+                <EmptyState title="Nothing sent yet">
+                  Set {first?.name} to Offline and send 10 events. {second ? `${second.name} will not notice.` : "We try each one three times."}
+                </EmptyState>
+              </div>
+            )}
+          </section>
+        </div>
+      ) : (
+        <div className="mt-10 rounded-2xl border border-dashed border-border-strong">
+          <EmptyState action={<ButtonLink href="/dashboard/sources">Go to sources</ButtonLink>} title="Nothing is connected">
+            Sample events follow your own setup. Connect a source to a destination, and make sure that both are enabled.
+          </EmptyState>
+        </div>
+      )}
     </>
   );
 }

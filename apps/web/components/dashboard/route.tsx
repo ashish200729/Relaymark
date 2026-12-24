@@ -20,6 +20,17 @@ const lines: Record<DeliveryStatus | "unused", { className: string; dashes?: str
   unused: { className: "stroke-control", dashes: "1 5" },
 };
 
+// What to do when one side has nothing on it.
+function Missing({ href, children }: { href: string; children: string }) {
+  return (
+    <li className="flex items-center" style={{ height: ROW }}>
+      <Link className={cx(stop, "justify-center border-dashed border-border-strong text-muted-foreground")} href={href}>
+        {children}
+      </Link>
+    </li>
+  );
+}
+
 interface End {
   id: string;
   line: keyof typeof lines;
@@ -62,7 +73,7 @@ const stop =
 // Where events come from, and how each destination is doing with them.
 export function Route() {
   const { sources, destinations, events, projectName } = useWorkspace();
-  const height = Math.max(sources.length, destinations.length) * ROW;
+  const height = Math.max(1, sources.length, destinations.length) * ROW;
 
   const counts = useMemo(() => new Map(sources.map(({ id }) => [id, events.filter(({ sourceId }) => sourceId === id).length])), [sources, events]);
   const ends = useMemo(
@@ -78,12 +89,13 @@ export function Route() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(1.25rem,0.45fr)_auto_minmax(1.25rem,0.45fr)_minmax(0,1fr)] items-center rounded-2xl border p-4 sm:p-6">
       <ul aria-label="Sources">
-        {sources.map(({ id, kind, name }) => (
+        {sources.length === 0 && <Missing href="/dashboard/sources">Add a source</Missing>}
+        {sources.map(({ id, kind, name, isEnabled }) => (
           <li className="flex items-center" key={id} style={{ height: ROW }}>
             <Link className={stop} href={`/dashboard/sources/${id}`}>
               <SourceGlyph className="size-3.5 shrink-0 text-muted-foreground max-sm:hidden" kind={kind} />
               <span className="truncate font-medium">{name}</span>
-              <span className="ml-auto text-xs text-muted-foreground tabular-nums max-sm:hidden">{formatNumber(counts.get(id) ?? 0)}</span>
+              <span className="ml-auto text-xs text-muted-foreground tabular-nums max-sm:hidden">{isEnabled ? formatNumber(counts.get(id) ?? 0) : "Disabled"}</span>
             </Link>
           </li>
         ))}
@@ -95,13 +107,14 @@ export function Route() {
       </span>
       <Curves ends={ends} height={height} />
       <ul aria-label="Destinations">
-        {ends.map(({ id, name, missing }) => (
+        {destinations.length === 0 && <Missing href="/dashboard/destinations">Add a destination</Missing>}
+        {ends.map(({ id, name, url, missing, isEnabled, line }) => (
           <li className="flex items-center" key={id} style={{ height: ROW }}>
             <Link className={stop} href={`/dashboard/destinations/${id}`}>
-              <Icon className="shrink-0 text-muted-foreground max-sm:hidden" name="app" />
+              <Icon className="shrink-0 text-muted-foreground max-sm:hidden" name={url === null ? "flask" : "app"} />
               <span className="truncate font-medium">{name}</span>
               <span className={cx("ml-auto text-xs whitespace-nowrap max-sm:hidden", missing > 0 ? "font-medium text-attention" : "text-muted-foreground")}>
-                {missing > 0 ? `${formatNumber(missing)} missing` : "All arrived"}
+                {missing > 0 ? `${formatNumber(missing)} missing` : !isEnabled ? "Disabled" : line === "unused" ? "No events" : "All arrived"}
               </span>
               {missing > 0 && <span className="sr-only sm:hidden">, {formatCount(missing, "event")} missing</span>}
             </Link>

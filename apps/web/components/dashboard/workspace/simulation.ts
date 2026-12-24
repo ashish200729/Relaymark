@@ -1,5 +1,7 @@
-import { isSuccess, type Attempt, type AttemptResult } from "@/components/events/types";
-import { answers, getDestinationsFor, makeEvent, RETRY_WAITS } from "../sample-events";
+import type { AttemptResult, Destination, TestAppBehaviour as Behaviour } from "@relaymark/shared";
+import { isSuccess, type Attempt } from "@/components/events/types";
+import { getDestinationsFor, getSending } from "../find-routes";
+import { answers, makeEvent, RETRY_WAITS } from "../sample-events";
 import {
   createRandom,
   makeId,
@@ -9,17 +11,17 @@ import {
   makePush,
   makeShippedOrder,
   makeStockChange,
+  pick,
   type Moment,
   type Random,
 } from "./moments";
-import type { Behaviour, DashboardDelivery, DashboardEvent, DashboardSource, Destination, Incident } from "./types";
+import type { Behaviours, DashboardDelivery, DashboardEvent, DashboardSource, Incident } from "./types";
 
 // Delivers sample events in the browser, so sending, failing and resending can
 // be tried before the real worker exists. Nothing here leaves the page.
 export interface Simulation {
   events: DashboardEvent[];
   incidents: Incident[];
-  behaviours: Record<string, Behaviour>;
   // What the last "Resend" covered, until all of it has an answer.
   resending?: { deliveryIds: ReadonlySet<string> };
 }
@@ -29,7 +31,7 @@ export const TEST_RETRY_WAITS = [3_000, 6_000];
 const RESEND_GAP_MS = 60;
 const SEND_GAP_MS = 25;
 
-const behaviours: Record<Behaviour, { durationMs: number; answer: AttemptResult }> = {
+const answersOf: Record<Behaviour, { durationMs: number; answer: AttemptResult }> = {
   works: { durationMs: 180, answer: answers.ok },
   slow: { durationMs: 7_000, answer: answers.ok },
   fails: { durationMs: 120, answer: answers.crashed },
@@ -47,7 +49,7 @@ function plan(delivery: DashboardDelivery, startAt: number, behaviour: Behaviour
   return {
     ...delivery,
     nextAttemptAt: new Date(startAt).toISOString(),
-    answerAt: startAt + behaviours[behaviour].durationMs,
+    answerAt: startAt + answersOf[behaviour].durationMs,
   };
 }
 
@@ -61,7 +63,7 @@ function answer(event: DashboardEvent, delivery: DashboardDelivery, behaviour: B
     number: delivery.attempts.length + 1,
     startedAt: new Date(startedAt).toISOString(),
     durationMs: answerAt - startedAt,
-    result: delivery.fault ?? behaviours[behaviour].answer,
+    result: delivery.fault ?? answersOf[behaviour].answer,
   };
   const answered = { ...rest, attempts: [...delivery.attempts, attempt] };
   if (isSuccess(attempt.result)) return { ...answered, status: "delivered" };
@@ -72,7 +74,7 @@ function answer(event: DashboardEvent, delivery: DashboardDelivery, behaviour: B
 }
 
 // Gives an answer to every try whose time has come.
-export function giveAnswers(simulation: Simulation, now: number): Simulation {
+export function giveAnswers(simulation: Simulation, now: number, behaviours: Behaviours): Simulation {
   let incidents = simulation.incidents;
   const isDue = ({ answerAt = Infinity }: DashboardDelivery) => answerAt <= now;
 
@@ -91,7 +93,7 @@ export function giveAnswers(simulation: Simulation, now: number): Simulation {
     if (!event.deliveries.some(isDue)) return event;
     const deliveries = event.deliveries.map((delivery) => {
       if (!isDue(delivery)) return delivery;
-      const behaviour = simulation.behaviours[delivery.destinationId] ?? "works";
+      const behaviour = behaviours[delivery.destinationId] ?? "works";
       const next = answer(event, delivery, behaviour);
       const failed = next.status !== "delivered" && !next.incidentId;
       return failed ? { ...next, incidentId: findIncident(next, behaviour) } : next;
@@ -103,7 +105,13 @@ export function giveAnswers(simulation: Simulation, now: number): Simulation {
 
 // Sends events again now: to one destination, or else to every one still missing
 // it. An event that is missing nowhere goes to all of them.
-export function resend(simulation: Simulation, eventIds: ReadonlySet<string>, now: number, destinationId?: string): Simulation {
+export function resend(
+  simulation: Simulation,
+  eventIds: ReadonlySet<string>,
+  now: number,
+  behaviours: Behaviours,
+  destinationId?: string,
+): Simulation {
   const deliveryIds = new Set<string>();
   const events = simulation.events.map((event) => {
     if (!eventIds.has(event.id)) return event;
@@ -113,7 +121,7 @@ export function resend(simulation: Simulation, eventIds: ReadonlySet<string>, no
       if (!isWanted) return delivery;
       const startAt = now + deliveryIds.size * RESEND_GAP_MS;
       deliveryIds.add(delivery.id);
-      const behaviour = simulation.behaviours[delivery.destinationId] ?? "works";
+      const behaviour = behaviours[delivery.destinationId] ?? "works";
       return plan({ ...delivery, fault: undefined, status: "waiting" }, startAt, behaviour);
     });
     return { ...event, deliveries };
@@ -147,22 +155,26 @@ export function send(
   simulation: Simulation,
   { preset, count }: { preset: Preset; count: number },
   now: number,
+  behaviours: Behaviours,
   sources: DashboardSource[],
   destinations: Destination[],
 ): Simulation {
   const random = createRandom(now);
+  const senders = getSending(sources, destinations).filter(({ kind }) => kind === presets[preset].kind);
+  if (senders.length === 0) return simulation;
   const sent = Array.from({ length: count }, (_, index): DashboardEvent => {
     const receivedAt = now + index * SEND_GAP_MS;
     const id = `evt_${makeId(random)}`;
     const moment = makeMoment(random, preset);
+    const source = pick(random, senders);
     return {
-      ...makeEvent(random, id, moment, receivedAt, sources),
+      ...makeEvent(random, id, moment, receivedAt, source),
       isTest: true,
-      deliveries: getDestinationsFor(moment.kind, destinations).map((to) =>
+      deliveries: getDestinationsFor(source, destinations).map((to) =>
         plan(
           { id: `${id}_${to.id}`, destinationId: to.id, app: to.name, status: "waiting", attempts: [] },
           receivedAt,
-          simulation.behaviours[to.id] ?? "works",
+          behaviours[to.id] ?? "works",
         ),
       ),
     };

@@ -38,7 +38,7 @@ export function DashboardPage({ title, parent, actions, isFilled = false, isReal
           {!isReal && (
             <span
               className="rounded-full border border-dashed border-border-strong px-2.5 text-xs/6 text-muted-foreground"
-              title="Receiving events is not built yet. These are made up, and changes stay in this tab."
+              title="Receiving events is not built yet. The events here are made up and stay in this tab. Your sources and destinations are real."
             >
               Sample data
             </span>

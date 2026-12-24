@@ -1,6 +1,7 @@
 // Made-up events with awkward shapes on purpose: long names, huge and empty
 // payloads, many tries, many apps and no apps.
-import type { Attempt, AttemptResult, Delivery, DeliveryStatus, WebhookEvent } from "@/components/events/types";
+import type { AttemptResult } from "@relaymark/shared";
+import type { Attempt, Delivery, DeliveryStatus, WebhookEvent } from "@/components/events/types";
 
 const start = Date.parse("2026-12-22T20:44:07Z");
 const at = (seconds: number) => new Date(start + seconds * 1_000).toISOString();

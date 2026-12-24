@@ -4,19 +4,23 @@ import { DashboardSkeleton } from "@/components/dashboard/page";
 import { getThisMinute } from "@/components/dashboard/sample-events";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { WorkspaceProvider } from "@/components/dashboard/workspace/workspace";
-import { requireSetup, requireUser } from "@/lib/require-user";
+import { requireConnections, requireSetup, requireUser } from "@/lib/require-user";
 import { readOrder, SECTION_ORDER_COOKIE, SOURCE_ORDER_COOKIE } from "@/lib/source-order";
 
 async function LoadedDashboard({ children }: { children: ReactNode }) {
-  const [{ email }, { project, sources, app }, saved] = await Promise.all([requireUser(), requireSetup(), cookies()]);
+  const [{ email }, { project }, connections, saved] = await Promise.all([
+    requireUser(),
+    requireSetup(),
+    requireConnections(),
+    cookies(),
+  ]);
   return (
     <WorkspaceProvider
-      app={app}
+      connections={connections}
       email={email}
       now={getThisMinute()}
       projectName={project?.name ?? "Project"}
       sourceOrder={readOrder(saved.get(SOURCE_ORDER_COOKIE)?.value)}
-      sources={sources}
     >
       <Sidebar sectionOrder={readOrder(saved.get(SECTION_ORDER_COOKIE)?.value)} />
       {/* The page is a sheet laid on the background, and only the sheet scrolls. */}

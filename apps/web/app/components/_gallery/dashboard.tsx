@@ -1,11 +1,17 @@
 "use client";
 
+import { checkName, type Connections, type Destination, type TestResult } from "@relaymark/shared";
 import { useState } from "react";
 import { Activity } from "@/components/dashboard/activity";
+import { ConnectionRow } from "@/components/dashboard/connection-row";
+import { ConnectionSwitches } from "@/components/dashboard/connection-switches";
+import { DestinationMark, getDestinationState } from "@/components/dashboard/destinations";
 import { Health, HealthKey } from "@/components/dashboard/health";
 import { Intro } from "@/components/dashboard/intro";
 import { ProjectMark } from "@/components/dashboard/project-mark";
 import { Route } from "@/components/dashboard/route";
+import { SavedField } from "@/components/dashboard/saved-field";
+import { TestAnswer } from "@/components/dashboard/test-answer";
 import { useWorkspace, WorkspaceProvider } from "@/components/dashboard/workspace/workspace";
 import { RouteMark, statusWords } from "@/components/events/route-mark";
 import type { DeliveryStatus } from "@/components/events/types";
@@ -16,6 +22,41 @@ import { DragHandle, SortableList } from "@/components/ui/sortable-list";
 import { Example, Section } from "./section";
 
 const now = Date.parse("2026-12-22T20:44:00Z");
+
+const tests = {
+  worked: { at: "2026-12-22T20:41:00Z", durationMs: 84, result: { kind: "response", status: 200, body: '{"received":true}' } },
+  failed: { at: "2026-12-22T20:42:00Z", durationMs: 31, result: { kind: "response", status: 404, body: "<h1>Not Found</h1>" } },
+} satisfies Record<string, TestResult>;
+
+const destination = (id: string, name: string, changes: Partial<Destination> = {}): Destination => ({
+  id,
+  name,
+  url: `https://${id}.example.com/webhooks`,
+  isEnabled: true,
+  retryHours: 24,
+  behaviour: "works",
+  lastTest: null,
+  ...changes,
+});
+
+const connections: Connections = {
+  sources: (["stripe", "shopify", "github", "custom"] as const).map((kind) => ({
+    id: kind,
+    kind,
+    name: kind === "custom" ? "Warehouse scanner" : null,
+    address: `https://relaymark.example/in/${kind}`,
+    hasSecret: true,
+    isConnected: true,
+    isEnabled: true,
+    destinationIds: kind === "github" ? ["shop"] : ["shop", "fulfilment"],
+  })),
+  destinations: [
+    destination("shop", "Shop app", { lastTest: tests.worked }),
+    destination("fulfilment", "Fulfilment", { lastTest: tests.failed }),
+    destination("test", "Test app", { url: null }),
+    destination("old", "The old shop, before we moved", { isEnabled: false }),
+  ],
+};
 
 const outcomes: DeliveryStatus[][] = [
   ["delivered"],
@@ -29,6 +70,40 @@ function Figures() {
   const { events, incidents } = useWorkspace();
   return (
     <>
+      <Example title="Destinations" note="Sources have the same rows. Only what needs someone has a colour.">
+        <ul className="overflow-hidden rounded-2xl border">
+          {connections.destinations.map((each) => (
+            <li className="group/row" key={each.id}>
+              <ConnectionRow
+                actions={<Button size="sm">Send test</Button>}
+                detail={each.url ?? "Our test app"}
+                href="#dashboard"
+                isEnabled={each.isEnabled}
+                mark={<DestinationMark destination={each} />}
+                name={each.name}
+                state={getDestinationState(each)}
+              />
+            </li>
+          ))}
+        </ul>
+      </Example>
+      <div className="grid gap-10 sm:grid-cols-2">
+        <Example title="Test answer" note="What came back, and what to do about it.">
+          <div className="flex flex-col gap-3">
+            <TestAnswer test={tests.worked} />
+            <TestAnswer test={tests.failed} />
+          </div>
+        </Example>
+        <Example title="Changes that save themselves" note="A switch goes back when saving fails. This one cannot save, so it does.">
+          <ConnectionSwitches
+            connections={[{ sourceId: "stripe", destinationId: "shop", isConnected: true, name: "Shop app", detail: "https://shop.example.com/webhooks" }]}
+            label="Sample destinations"
+          />
+          <div className="mt-5">
+            <SavedField check={checkName} label="Name" save={() => Promise.resolve(undefined)} saved="Shop app" />
+          </div>
+        </Example>
+      </div>
       <Example title="Activity" note="One day. The numbers above the chart are also its key. Point at a bar for its half hour.">
         <div className="rounded-2xl bg-card">
           <Activity events={events} incidents={incidents} />
@@ -40,7 +115,7 @@ function Figures() {
         </div>
       </Example>
       <Example title="Health" note="One day of a destination, a quarter of an hour at a time.">
-        <Health destinationId="app" events={events} />
+        <Health destinationId="shop" events={events} />
         <div className="mt-3">
           <HealthKey />
         </div>
@@ -112,7 +187,7 @@ export function Dashboard() {
           </Drawer>
         </Example>
       </div>
-      <WorkspaceProvider app={{ name: "Shop app", url: null }} email="" now={now} projectName="Juniper Goods" sourceOrder={[]} sources={[]}>
+      <WorkspaceProvider connections={connections} email="" now={now} projectName="Juniper Goods" sourceOrder={[]}>
         <Figures />
       </WorkspaceProvider>
     </Section>

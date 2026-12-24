@@ -166,7 +166,7 @@ export function Events() {
         <DeliveryPath event={paymentEvent} onSelect={(delivery) => setSelectedId(delivery.id)} selectedId={selectedId} />
       </Example>
       <Example title="Route map" note="Where events come from and go to. A line is dotted until something has come that way.">
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div className="rounded-2xl border bg-card p-6">
             <RouteMap projectName="" sources={[]} />
           </div>
