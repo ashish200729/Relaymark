@@ -1,5 +1,6 @@
 "use client";
 
+import type { DeliveryStatus, Source } from "@relaymark/shared";
 import { useEffect, useState } from "react";
 import { AttemptHistory } from "@/components/events/attempt-history";
 import { DeliveryPath } from "@/components/events/delivery-path";
@@ -7,7 +8,8 @@ import { EventTable } from "@/components/events/event-table";
 import { PayloadViewer } from "@/components/events/payload-viewer";
 import { RecoveryBar } from "@/components/events/recovery-bar";
 import { RouteMap } from "@/components/events/route-map";
-import { getMostUrgentStatus, type DeliveryStatus, type WebhookEvent } from "@/components/events/types";
+import { SourceSignal } from "@/components/events/source-signal";
+import { getMostUrgentStatus, type WebhookEvent } from "@/components/events/types";
 import { Button } from "@/components/ui/button";
 import { SidePanel } from "@/components/ui/dialog";
 import { EmptyState, LoadMore } from "@/components/ui/feedback";
@@ -17,6 +19,13 @@ import { useToast } from "@/components/ui/toast";
 import { formatCount } from "@/lib/format";
 import { events, longPayload, paymentEvent } from "./sample-events";
 import { Example, Section } from "./section";
+
+const signal: Source = { id: "", kind: "stripe", name: null, address: "", hasSecret: true, isConnected: false, lastRefusal: null };
+const signals: Source[] = [
+  signal,
+  { ...signal, isConnected: true },
+  { ...signal, lastRefusal: { at: "2026-12-22T20:42:00Z", reason: "bad-signature" } },
+];
 
 const PAGE_SIZE = 8;
 
@@ -28,6 +37,7 @@ const filterLabels: [Filter, string][] = [
   ["retrying", "Retrying"],
   ["waiting", "Waiting"],
   ["delivered", "Delivered"],
+  ["not-sent", "Not sent"],
 ];
 
 const hasStatus = (event: WebhookEvent, filter: Filter) =>
@@ -164,6 +174,13 @@ export function Events() {
         note="One event, three apps, three outcomes. Choose an app to see its tries. A solid line arrived, a dashed one is still trying, and a stopped one never got there."
       >
         <DeliveryPath event={paymentEvent} onSelect={(delivery) => setSelectedId(delivery.id)} selectedId={selectedId} />
+      </Example>
+      <Example title="Source signal" note="What we last heard from a source.">
+        <div className="flex flex-col gap-3">
+          {signals.map((source, index) => (
+            <SourceSignal key={index} source={source} />
+          ))}
+        </div>
       </Example>
       <Example title="Route map" note="Where events come from and go to. A line is dotted until something has come that way.">
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">

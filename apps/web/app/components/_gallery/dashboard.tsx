@@ -1,6 +1,6 @@
 "use client";
 
-import { checkName, type Connections, type Destination, type TestResult } from "@relaymark/shared";
+import { checkName, type Connections, type Destination, type TestResult, type DeliveryStatus } from "@relaymark/shared";
 import { useState } from "react";
 import { Activity } from "@/components/dashboard/activity";
 import { ConnectionRow } from "@/components/dashboard/connection-row";
@@ -12,13 +12,14 @@ import { ProjectMark } from "@/components/dashboard/project-mark";
 import { Route } from "@/components/dashboard/route";
 import { SavedField } from "@/components/dashboard/saved-field";
 import { TestAnswer } from "@/components/dashboard/test-answer";
-import { useWorkspace, WorkspaceProvider } from "@/components/dashboard/workspace/workspace";
+import { SamplesProvider, useSamples } from "@/components/dashboard/workspace/samples";
+import { WorkspaceProvider } from "@/components/dashboard/workspace/workspace";
 import { RouteMark, statusWords } from "@/components/events/route-mark";
-import type { DeliveryStatus } from "@/components/events/types";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/dialog";
 import { Menu } from "@/components/ui/menu";
 import { DragHandle, SortableList } from "@/components/ui/sortable-list";
+import { countDay } from "./count-day";
 import { Example, Section } from "./section";
 
 const now = Date.parse("2026-12-22T20:44:00Z");
@@ -47,6 +48,7 @@ const connections: Connections = {
     address: `https://relaymark.example/in/${kind}`,
     hasSecret: true,
     isConnected: true,
+    lastRefusal: null,
     isEnabled: true,
     destinationIds: kind === "github" ? ["shop"] : ["shop", "fulfilment"],
   })),
@@ -64,10 +66,12 @@ const outcomes: DeliveryStatus[][] = [
   ["retrying", "delivered"],
   ["needs-you", "delivered"],
   ["waiting", "retrying", "needs-you"],
+  ["not-sent"],
 ];
 
 function Figures() {
-  const { events, incidents } = useWorkspace();
+  const { events, incidents } = useSamples();
+  const day = countDay(events, now);
   return (
     <>
       <Example title="Destinations" note="Sources have the same rows. Only what needs someone has a colour.">
@@ -106,12 +110,12 @@ function Figures() {
       </div>
       <Example title="Activity" note="One day. The numbers above the chart are also its key. Point at a bar for its half hour.">
         <div className="rounded-2xl bg-card">
-          <Activity events={events} incidents={incidents} />
+          <Activity day={day} incidents={incidents} />
         </div>
       </Example>
       <Example title="Route" note="Each line is drawn the way its events are doing.">
         <div className="rounded-2xl bg-card">
-          <Route />
+          <Route day={day} />
         </div>
       </Example>
       <Example title="Health" note="One day of a destination, a quarter of an hour at a time.">
@@ -187,8 +191,10 @@ export function Dashboard() {
           </Drawer>
         </Example>
       </div>
-      <WorkspaceProvider connections={connections} email="" now={now} projectName="Juniper Goods" sourceOrder={[]}>
-        <Figures />
+      <WorkspaceProvider connections={connections} email="" isSample projectName="Juniper Goods" sourceOrder={[]}>
+        <SamplesProvider now={now}>
+          <Figures />
+        </SamplesProvider>
       </WorkspaceProvider>
     </Section>
   );
