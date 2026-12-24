@@ -11,8 +11,9 @@ before(async () => {
 });
 after(() => database.close());
 
-test("every kind of failure is answered in the same shape", async () => {
+test("every kind of failure is answered in the same shape", async (context) => {
   const app = buildTestApp(database.db);
+  context.after(() => app.close());
   app.get("/refused", () => {
     throw new RequestError("forbidden", "Not yours.");
   });
@@ -41,8 +42,9 @@ test("every kind of failure is answered in the same shape", async () => {
   }
 });
 
-test("a refusal that will pass says when to try again", async () => {
+test("a refusal that will pass says when to try again", async (context) => {
   const app = buildTestApp(database.db);
+  context.after(() => app.close());
   app.get("/busy", () => {
     throw new RequestError("too-many-tries", "Slow down.", { retryAfterSeconds: 30 });
   });

@@ -11,8 +11,9 @@ before(async () => {
 });
 after(() => database.close());
 
-test("status follows the worker from never started, to running, to stopped", async () => {
+test("status follows the worker from never started, to running, to stopped", async (context) => {
   const app = buildTestApp(database.db);
+  context.after(() => app.close());
   const readStatus = async () => (await app.inject("/status")).json<unknown>();
 
   assert.deepEqual(await readStatus(), { database: "connected", worker: "never started" });
@@ -38,5 +39,6 @@ test("when Postgres is down, health stays up and status reports it", async () =>
   const status = await app.inject("/status");
   assert.equal(status.statusCode, 503);
   assert.deepEqual(status.json(), { database: "unreachable", worker: "unknown" });
+  await app.close();
   await unreachable.close();
 });

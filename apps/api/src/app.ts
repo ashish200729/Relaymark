@@ -1,3 +1,4 @@
+import { createQueue } from "@relaymark/db";
 import { createSecretBox, type SendEvent } from "@relaymark/sending";
 import { describeError } from "@relaymark/shared";
 import Fastify from "fastify";
@@ -36,6 +37,7 @@ export function buildApp({ webSecret, secretsKey, sendEvent, logLevel, ...authOp
   const { db, webUrl } = authOptions;
   const auth = createAuth({ ...authOptions, log: app.log });
   const secretBox = createSecretBox(secretsKey);
+  const queue = createQueue(db, (error) => app.log.error(error, "queue failed"));
   const setup = createSetupService({ db, webUrl, secretBox });
   const connections = createConnectionsService({ db, webUrl, secretBox, sendEvent });
 
@@ -45,6 +47,10 @@ export function buildApp({ webSecret, secretsKey, sendEvent, logLevel, ...authOp
   app.register(setupRoutes, { auth, setup, webUrl });
   app.register(connectionRoutes, { auth, connections, webUrl });
   app.register(eventRoutes, { auth, events: createEventsService({ db }), webUrl });
-  app.register(receivingRoutes, { receiving: createReceivingService({ db, secretBox, log: app.log }) });
+  app.register(receivingRoutes, { receiving: createReceivingService({ db, queue, secretBox, log: app.log }) });
+  // Opened early, so the first event does not have to wait for it. When it fails,
+  // that event tries again.
+  app.addHook("onReady", () => void queue.open().catch((error: unknown) => app.log.error(error, "queue not opened")));
+  app.addHook("onClose", () => queue.close());
   return app;
 }

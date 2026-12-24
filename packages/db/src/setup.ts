@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "./client.ts";
 import { apps, projects, routes, sources } from "./schema.ts";
 
-type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type Project = typeof projects.$inferSelect;
 
 export const newToken = () => randomBytes(24).toString("base64url");

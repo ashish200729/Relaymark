@@ -1,0 +1,189 @@
+import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { fromDrizzle, PgBoss, type JobInsert } from "pg-boss";
+import type { Database } from "./client.ts";
+import type { Transaction } from "./setup.ts";
+
+// The queue of deliveries, kept in the same Postgres by pg-boss. Each job says
+// "make the next attempt for this delivery now". The deliveries table stays the
+// truth: a job that is lost can always be made again from it.
+const NAME = "deliver";
+
+// Longer than an attempt can take, so a job that runs out of time belonged to a
+// worker that stopped. pg-boss then hands it to another one.
+const EXPIRE_SECONDS = 30;
+
+const queueOptions = {
+  expireInSeconds: EXPIRE_SECONDS,
+  // For a worker that stopped, or a database that did. An app that does not
+  // answer is not a failed job: it gets a new one, at the time we choose.
+  retryLimit: 5,
+  retryDelay: 1,
+  retryBackoff: true,
+  retryDelayMax: 30,
+  // A finished job has nothing to tell that the deliveries do not.
+  deleteAfterSeconds: 60 * 60,
+  // Wakes the worker at once instead of when it next looks.
+  notify: true,
+};
+
+// How many requests one app gets at the same time, from all workers together. A
+// slow app then never takes the places of the others, and one that just came
+// back is not flooded with everything it missed.
+const PER_APP = { default: 5, tiers: { retry: 2 } };
+
+export interface Job {
+  id: string;
+  deliveryId: string;
+}
+
+export interface NewJob extends Job {
+  appId: string;
+  // Empty for now.
+  startAt?: Date | null;
+  isRetry: boolean;
+}
+
+export const newJobId = () => randomUUID();
+
+// Adds jobs in the transaction that saves what they are about. Either both are
+// there, or neither.
+export type AddJobs = (tx: Transaction, jobs: NewJob[]) => Promise<void>;
+
+export interface Queue {
+  // Call this before the transaction: the first time, it reads from the database.
+  open: () => Promise<AddJobs>;
+  close: () => Promise<void>;
+}
+
+const share = (db: Database, isMigrating: boolean) => ({
+  db: { executeSql: (text: string, values?: unknown[]) => db.$client.query(text, values) },
+  migrate: isMigrating,
+  // Only the worker looks after the queue. Nothing here runs at set times.
+  supervise: false,
+  schedule: false,
+});
+
+// Makes the tables of pg-boss, or brings them up to date.
+export async function migrateQueue(db: Database): Promise<void> {
+  const boss = new PgBoss(share(db, true));
+  boss.on("error", () => {});
+  await boss.start();
+  try {
+    await boss.createQueue(NAME, queueOptions);
+    await boss.updateQueue(NAME, queueOptions);
+  } finally {
+    await boss.stop({ close: false });
+  }
+}
+
+type OnError = (error: Error) => void;
+
+export function createQueue(db: Database, onError: OnError): Queue {
+  let opening: Promise<PgBoss> | undefined;
+
+  async function start(): Promise<PgBoss> {
+    const boss = new PgBoss(share(db, false));
+    boss.on("error", onError);
+    try {
+      return await boss.start();
+    } catch (error) {
+      await boss.stop({ close: false, graceful: false });
+      throw error;
+    }
+  }
+
+  return {
+    async open() {
+      // After a failure, such as a database that is down, the next one tries again.
+      opening ??= start().catch((error: unknown) => {
+        opening = undefined;
+        throw error;
+      });
+      const boss = await opening;
+      return async (tx, jobs) => {
+        if (jobs.length === 0) return;
+        const inserts = jobs.map(
+          ({ id, deliveryId, appId, startAt, isRetry }): JobInsert => ({
+            id,
+            data: { deliveryId },
+            startAfter: startAt ?? undefined,
+            group: { id: appId, ...(isRetry && { tier: "retry" }) },
+          }),
+        );
+        await boss.insert(NAME, inserts, { db: fromDrizzle(tx, sql) });
+      };
+    },
+
+    async close() {
+      const boss = await opening?.catch(() => undefined);
+      await boss?.stop({ close: false });
+    },
+  };
+}
+
+export interface ConsumerOptions {
+  url: string;
+  // How many attempts this worker makes at the same time.
+  concurrency: number;
+  onError: OnError;
+  handle: (job: Job) => Promise<void>;
+  // Takes no new jobs once this aborts, and gives the current ones this long to finish.
+  signal: AbortSignal;
+  stopTimeoutMs: number;
+}
+
+// How often the queue is checked for jobs of a worker that stopped.
+const SUPERVISE_SECONDS = 10;
+// Enough for the moment before and after each request.
+const CONNECTIONS = 5;
+// The worker is told about new jobs. This is for a message that got lost.
+const POLL_SECONDS = 10;
+
+// Hands jobs to the worker until the signal aborts. Waits for the database when
+// it is not there yet, or not migrated yet.
+export async function consumeJobs(options: ConsumerOptions): Promise<void> {
+  const { url, concurrency, onError, handle, signal, stopTimeoutMs } = options;
+  const boss = new PgBoss({
+    connectionString: url,
+    application_name: "relaymark worker",
+    max: CONNECTIONS,
+    connectionTimeoutMillis: 5_000,
+    options: "-c statement_timeout=10000",
+    migrate: false,
+    schedule: false,
+    useListenNotify: true,
+    superviseIntervalSeconds: SUPERVISE_SECONDS,
+    monitorIntervalSeconds: SUPERVISE_SECONDS,
+  });
+  boss.on("error", onError);
+  const stopped = new Promise<void>((resolve, reject) => {
+    signal.addEventListener("abort", () => void boss.stop({ timeout: stopTimeoutMs }).then(resolve, reject), { once: true });
+  });
+  try {
+    await boss.start({ attempts: Number.MAX_SAFE_INTEGER });
+  } catch (error) {
+    // Told to stop while it was still waiting.
+    if (signal.aborted) return stopped;
+    throw error;
+  }
+  await boss.work<Pick<Job, "deliveryId">>(
+    NAME,
+    {
+      localConcurrency: concurrency,
+      groupConcurrency: PER_APP,
+      pollingIntervalSeconds: 2,
+      notifyPollingIntervalSeconds: POLL_SECONDS,
+      // While there is more to do, the next job starts as soon as one is done.
+      burstWhenBatchFull: true,
+    },
+    async ([job]) => {
+      if (job) await handle({ id: job.id, deliveryId: job.data.deliveryId });
+    },
+  );
+  return stopped;
+}
+
+// Whether the queue still holds the job of a delivery.
+export const isQueued = (jobId: unknown) =>
+  sql`exists (select 1 from pgboss.job where job.name = ${NAME} and job.id = ${jobId} and job.state < 'completed')`;

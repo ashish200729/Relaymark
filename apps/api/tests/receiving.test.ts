@@ -16,7 +16,10 @@ before(async () => {
   database = await createTestDatabase();
   app = buildTestApp(database.db);
 });
-after(() => database.close());
+after(async () => {
+  await app.close();
+  await database.close();
+});
 
 const SECRET = "whsec_made_up";
 const makePaymentEvent = (id = `evt_${randomUUID()}`) => ({
@@ -197,30 +200,36 @@ test("events outlive their source and their destination", async () => {
   await assertRefused(pay(), 404);
 });
 
-test("nothing is saved, and nothing is accepted, when a delivery cannot be saved", async () => {
+for (const table of ["deliveries", "pgboss.job"]) {
+  test(`nothing is saved, and nothing is accepted, when ${table} cannot be written`, () => refuseToSave(table));
+}
+
+async function refuseToSave(table: string) {
   const { pay, list } = await newShop();
   await database.db.execute(sql`
     create function refuse() returns trigger language plpgsql as $$ begin raise exception 'the disk is full'; end $$`);
-  await database.db.execute(sql`create trigger refuse before insert on deliveries for each row execute function refuse()`);
+  await database.db.execute(sql`create trigger refuse before insert on ${sql.raw(table)} for each row execute function refuse()`);
   const event = makePaymentEvent();
   try {
     await assertRefused(pay(event), 503);
     assert.deepEqual(await list(), [], "the event was rolled back too");
   } finally {
-    await database.db.execute(sql`drop trigger refuse on deliveries`);
+    await database.db.execute(sql`drop trigger refuse on ${sql.raw(table)}`);
     await database.db.execute(sql`drop function refuse`);
   }
   // The service sends it again, and it is not mistaken for a duplicate.
   assert.equal((await assertAccepted(pay(event))).duplicate, false);
   assert.equal((await list()).length, 1);
-});
+}
 
 test("a service is told to try again when the database is away", async () => {
   const { find } = await newShop();
   const away = createDatabase({ url: "postgres://nobody:nothing@127.0.0.1:1/none", onConnectionError: () => {} });
-  const response = await sendEventTo(buildTestApp(away.db), find("stripe").address, makeSampleRequest(makePaymentEvent(), SECRET));
+  const api = buildTestApp(away.db);
+  const response = await sendEventTo(api, find("stripe").address, makeSampleRequest(makePaymentEvent(), SECRET));
   assert.equal(response.statusCode, 503);
   assert.ok(!response.body.includes("127.0.0.1"));
+  await api.close();
   await away.close();
 });
 

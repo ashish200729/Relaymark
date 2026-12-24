@@ -1,0 +1,194 @@
+import type { AttemptResult } from "@relaymark/shared";
+import { and, eq, getTableColumns, inArray, sql } from "drizzle-orm";
+import type { Database } from "./client.ts";
+import { isQueued, newJobId, type AddJobs, type Job, type Queue } from "./queue.ts";
+import { getNextAttempt } from "./retries.ts";
+import { apps, deliveries, deliveryAttempts, events, OPEN_STATES, sources } from "./schema.ts";
+import type { Transaction } from "./setup.ts";
+
+const INTERRUPTED = "Relaymark stopped before an answer came. The event may have arrived.";
+
+// The delivery this job is for, locked. Nothing when the delivery is gone, or
+// when another job has taken over since: then this one must do nothing, or the
+// event would be sent once too often.
+async function lockDelivery(tx: Transaction, { id: jobId, deliveryId }: Job) {
+  const [found] = await tx
+    .select({
+      delivery: getTableColumns(deliveries),
+      app: getTableColumns(apps),
+      // Everything is timed by the clock of the database.
+      now: sql<Date>`clock_timestamp()`.mapWith(deliveries.createdAt),
+    })
+    .from(deliveries)
+    .leftJoin(apps, eq(apps.id, deliveries.appId))
+    .where(and(eq(deliveries.id, deliveryId), eq(deliveries.jobId, jobId)))
+    .for("update", { of: deliveries });
+  return found;
+}
+
+type Locked = NonNullable<Awaited<ReturnType<typeof lockDelivery>>>;
+
+const setDelivery = (tx: Transaction, id: string, changes: Partial<typeof deliveries.$inferInsert>) =>
+  tx.update(deliveries).set(changes).where(eq(deliveries.id, id));
+
+const closeAttempt = (tx: Transaction, { id, attempts }: Locked["delivery"], outcome: Partial<typeof deliveryAttempts.$inferInsert>) =>
+  tx
+    .update(deliveryAttempts)
+    .set(outcome)
+    .where(and(eq(deliveryAttempts.deliveryId, id), eq(deliveryAttempts.number, attempts)));
+
+export type DeliveryOutcome = { state: "delivered" | "failed" } | { state: "retrying"; nextAttemptAt: Date };
+
+// Plans the next attempt in the same transaction that saves the failed one, so a
+// delivery can never be left without a next step.
+async function planNext(
+  tx: Transaction,
+  addJobs: AddJobs,
+  { delivery: { id, attempts, firstAttemptAt }, app, now }: Locked,
+  retryAfterSeconds?: number,
+): Promise<DeliveryOutcome> {
+  const nextAttemptAt =
+    app && getNextAttempt({ attempts, firstAttemptAt: firstAttemptAt ?? now, now, retryHours: app.retryHours, retryAfterSeconds });
+  if (!nextAttemptAt) {
+    await setDelivery(tx, id, { state: "failed", jobId: null });
+    return { state: "failed" };
+  }
+  const jobId = newJobId();
+  await setDelivery(tx, id, { state: "retrying", jobId, nextAttemptAt });
+  await addJobs(tx, [{ id: jobId, deliveryId: id, appId: app.id, startAt: nextAttemptAt, isRetry: true }]);
+  return { state: "retrying", nextAttemptAt };
+}
+
+const readEvent = (tx: Transaction, eventId: string) =>
+  tx
+    .select({
+      id: events.id,
+      kind: events.sourceKind,
+      headers: events.headers,
+      body: events.body,
+      sourceId: events.sourceId,
+      secret: sources.secret,
+    })
+    .from(events)
+    .leftJoin(sources, eq(sources.id, events.sourceId))
+    .where(eq(events.id, eventId));
+
+export type EventToSend = Awaited<ReturnType<typeof readEvent>>[number];
+
+export interface StartedAttempt {
+  number: number;
+  event: EventToSend;
+  // Read again each time, because the address may have been corrected.
+  app: Pick<typeof apps.$inferSelect, "id" | "url" | "behaviour">;
+}
+
+// Saves that an attempt begins, and returns what to send. Returns nothing when
+// there is nothing to send now.
+export async function startAttempt(db: Database, queue: Queue, job: Job): Promise<StartedAttempt | undefined> {
+  const addJobs = await queue.open();
+  return db.transaction(async (tx) => {
+    const locked = await lockDelivery(tx, job);
+    if (!locked) return undefined;
+    const { delivery, app, now } = locked;
+
+    // This job was started before, by a worker that never finished it. Counted as
+    // a failure, so an event that stops a worker is not tried again right away.
+    if (delivery.state === "delivering") {
+      await closeAttempt(tx, delivery, { error: INTERRUPTED });
+      await planNext(tx, addJobs, locked);
+      return undefined;
+    }
+    // Waits here until its app is enabled again. Then requeueStranded picks it up.
+    if (!app?.isEnabled) {
+      await setDelivery(tx, delivery.id, { jobId: null, nextAttemptAt: null });
+      return undefined;
+    }
+
+    const [event] = await readEvent(tx, delivery.eventId);
+    if (!event) return undefined;
+    const number = delivery.attempts + 1;
+    await setDelivery(tx, delivery.id, {
+      state: "delivering",
+      attempts: number,
+      firstAttemptAt: delivery.firstAttemptAt ?? now,
+      nextAttemptAt: null,
+    });
+    await tx.insert(deliveryAttempts).values({ deliveryId: delivery.id, number, startedAt: now });
+    return { number, event, app };
+  });
+}
+
+export interface AttemptAnswer {
+  durationMs: number;
+  result: AttemptResult;
+  retryAfterSeconds?: number;
+}
+
+// The event arrived only when the app says so with a 2xx. A redirect does not.
+const isAccepted = (result: AttemptResult) => result.kind === "response" && result.status >= 200 && result.status < 300;
+
+// Saves what came back and what happens next. Returns nothing when it came too
+// late: this attempt was given up, and another one may be on its way.
+export async function finishAttempt(
+  db: Database,
+  queue: Queue,
+  job: Job,
+  number: number,
+  { durationMs, result, retryAfterSeconds }: AttemptAnswer,
+): Promise<DeliveryOutcome | undefined> {
+  const addJobs = await queue.open();
+  return db.transaction(async (tx) => {
+    const locked = await lockDelivery(tx, job);
+    if (locked?.delivery.state !== "delivering" || locked.delivery.attempts !== number) return undefined;
+
+    await closeAttempt(tx, locked.delivery, {
+      durationMs,
+      ...(result.kind === "response" ? { responseStatus: result.status, responseBody: result.body } : { error: result.reason }),
+    });
+    if (!isAccepted(result)) return planNext(tx, addJobs, locked, retryAfterSeconds);
+    await setDelivery(tx, locked.delivery.id, { state: "delivered", jobId: null });
+    return { state: "delivered" };
+  });
+}
+
+const REQUEUED_AT_ONCE = 500;
+
+// Gives a job to every delivery that should have one and does not: saved before
+// there was a worker, held while its app was disabled, or lost with the queue.
+// Returns how many there were.
+export async function requeueStranded(db: Database, queue: Queue): Promise<number> {
+  const addJobs = await queue.open();
+  let total = 0;
+  for (;;) {
+    const found = await db.transaction(async (tx) => {
+      const stranded = await tx
+        .select({ id: deliveries.id })
+        .from(deliveries)
+        .innerJoin(apps, eq(apps.id, deliveries.appId))
+        .where(and(eq(apps.isEnabled, true), sql`${deliveries.state} in ${OPEN_STATES}`, sql`not ${isQueued(deliveries.jobId)}`))
+        .limit(REQUEUED_AT_ONCE)
+        // Two workers can do this at the same time.
+        .for("update", { of: deliveries, skipLocked: true });
+      if (stranded.length === 0) return 0;
+      const given = await tx
+        .update(deliveries)
+        .set({ jobId: sql`gen_random_uuid()` })
+        .where(
+          inArray(
+            deliveries.id,
+            stranded.map(({ id }) => id),
+          ),
+        )
+        .returning();
+      await addJobs(
+        tx,
+        given.flatMap(({ id, jobId, appId, attempts, nextAttemptAt }) =>
+          jobId && appId ? [{ id: jobId, deliveryId: id, appId, startAt: nextAttemptAt, isRetry: attempts > 0 }] : [],
+        ),
+      );
+      return given.length;
+    });
+    total += found;
+    if (found < REQUEUED_AT_ONCE) return total;
+  }
+}

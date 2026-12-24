@@ -1,9 +1,11 @@
 import { join } from "node:path";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { createDatabase, type Database } from "./client.ts";
+import { migrateQueue } from "./queue.ts";
 
 export async function runMigrations(db: Database): Promise<void> {
   await migrate(db, { migrationsFolder: join(import.meta.dirname, "..", "migrations") });
+  await migrateQueue(db);
 }
 
 if (import.meta.main) {

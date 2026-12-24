@@ -1,5 +1,5 @@
 import type { IncomingHttpHeaders } from "node:http";
-import { findSourceByToken, noteRefusal, saveEvent, type Database, type SourceRow } from "@relaymark/db";
+import { findSourceByToken, noteRefusal, saveEvent, type Database, type Queue, type SourceRow } from "@relaymark/db";
 import type { SecretBox } from "@relaymark/sending";
 import type { Received, RefusalReason, SourceKind } from "@relaymark/shared";
 import type { FastifyBaseLogger } from "fastify";
@@ -13,13 +13,15 @@ const TOKEN = /^[\w-]{32}$/;
 
 export interface ReceivingOptions {
   db: Database;
+  queue: Queue;
   secretBox: SecretBox;
   log: FastifyBaseLogger;
 }
 
-// Takes events from other services and saves them. It needs only the database:
+// Takes events from other services, saves them and queues what has to be sent, in
+// one transaction. It needs only the database:
 // not the worker, and not the apps the events go to.
-export function createReceivingService({ db, secretBox, log }: ReceivingOptions) {
+export function createReceivingService({ db, queue, secretBox, log }: ReceivingOptions) {
   // Words are a help, not part of the event. A mistake in ours must not cost one.
   function describe(kind: SourceKind, type: string, payload: unknown): Description {
     try {
@@ -50,7 +52,7 @@ export function createReceivingService({ db, secretBox, log }: ReceivingOptions)
         }
       }
       const { payload, ...event } = readEvent(kind, headers, body);
-      const { id: eventId, isDuplicate } = await saveEvent(db, source, {
+      const { id: eventId, isDuplicate } = await saveEvent(db, queue, source, {
         ...event,
         ...describe(kind, event.type, payload),
         headers: getHeadersToSave(headers),

@@ -14,7 +14,10 @@ before(async () => {
   database = await createTestDatabase();
   app = buildTestApp(database.db);
 });
-after(() => database.close());
+after(async () => {
+  await app.close();
+  await database.close();
+});
 
 const newEmail = () => `riya-${randomUUID()}@example.com`;
 
@@ -77,6 +80,7 @@ test("the session cookie is hidden from scripts, and is sent only over HTTPS in 
   });
   assert.equal(secure.statusCode, 200, secure.body);
   assert.equal(secure.cookies[0]?.secure, true);
+  await production.close();
 });
 
 test("a changed or missing cookie signs nobody in", async () => {
@@ -187,5 +191,6 @@ test("when Postgres is down, signing in fails without details", async () => {
     assert.equal(statusCode, 500);
     assert.ok(!/select|insert|hunter2/.test(body), body);
   }
+  await broken.close();
   await unreachable.close();
 });

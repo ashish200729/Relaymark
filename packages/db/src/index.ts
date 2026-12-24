@@ -12,6 +12,15 @@ export {
   type SourceRow,
 } from "./connections.ts";
 export {
+  finishAttempt,
+  requeueStranded,
+  startAttempt,
+  type AttemptAnswer,
+  type DeliveryOutcome,
+  type EventToSend,
+  type StartedAttempt,
+} from "./deliveries.ts";
+export {
   countEvents,
   listEvents,
   readDay,
@@ -26,7 +35,9 @@ export {
   recordHeartbeat,
   type WorkerStatus,
 } from "./heartbeat.ts";
+export { consumeJobs, createQueue, type Job, type Queue } from "./queue.ts";
 export { countAttempt, type RateLimit } from "./rate-limit.ts";
+export { getNextAttempt, type Failure } from "./retries.ts";
 export { findSourceByToken, noteRefusal, saveEvent, type NewEvent } from "./receiving.ts";
 export * as schema from "./schema.ts";
 export {
