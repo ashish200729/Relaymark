@@ -28,6 +28,6 @@ export function formatWait(seconds: number): string {
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1_024) return `${bytes} B`;
-  if (bytes < 1_024 * 1_024) return `${(bytes / 1_024).toFixed(1)} KB`;
-  return `${(bytes / 1_024 / 1_024).toFixed(1)} MB`;
+  const inKb = bytes / 1_024;
+  return inKb < 1_024 ? `${Number(inKb.toFixed(1))} KB` : `${Number((inKb / 1_024).toFixed(1))} MB`;
 }
