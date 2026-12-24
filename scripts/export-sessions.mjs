@@ -29,7 +29,11 @@ const SECRET_PATTERNS = [
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
   /(?<=\b[a-z][a-z0-9+]*:\/\/[^\s:/@]+:)[^\s@/]+(?=@)/g,
   /(?<=\bBearer )[A-Za-z0-9._~+/=-]{16,}/g,
+  /(?<=session_token=)[^\s"';\\]{10,}/g,
 ];
+
+// Every address but the made-up ones.
+const EMAIL = /\b[\w.%+-]+@(?!(?:[\w-]+\.)*example\.(?:com|org|net)\b)[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|dev|ai|co|in)\b/gi;
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -49,6 +53,7 @@ function redactText(text) {
   let result = text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "[tool context removed]");
   for (const value of envValues) result = result.replaceAll(value, "[secret]");
   for (const pattern of SECRET_PATTERNS) result = result.replace(pattern, "[secret]");
+  result = result.replace(EMAIL, "[email]");
   for (const pattern of privateTerms) result = result.replace(pattern, "[private]");
   return result.replaceAll(homedir(), "~");
 }
@@ -56,6 +61,8 @@ function redactText(text) {
 function redact(value) {
   if (typeof value === "string") return redactText(value);
   if (Array.isArray(value)) return value.map(redact);
+  // Screenshots can show a whole desktop, with everything else that is open on it.
+  if (value?.type === "image") return { type: "text", text: "[image removed]" };
   if (value && typeof value === "object") {
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [redactText(key), redact(item)]));
   }
