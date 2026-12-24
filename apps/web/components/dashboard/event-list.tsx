@@ -21,7 +21,7 @@ import { LIVE_MS, useWhileVisible } from "@/lib/use-live";
 import { useSettled } from "@/lib/use-settled";
 import { getTitle, OpenedEvent, useEventDetails } from "./opened-event";
 import { getEventHref } from "./find-events";
-import { LoadFailure } from "./load-failure";
+import { LoadFailure, RetryButton } from "./load-failure";
 import { DashboardPage } from "./page";
 import { RangeFilter, readMoment } from "./range-filter";
 import { ScrollArea } from "./scroll-area";
@@ -43,17 +43,20 @@ function useIsRoomy() {
 }
 
 // The address holds the filters and the opened event, so a link shows someone
-// else the same thing, and the back button works.
+// else the same thing. Opening an event is a step of its own, so the back button
+// closes it.
 function useAddress() {
   const params = useSearchParams();
-  function change(next: Record<string, string | undefined>) {
+  function change(next: Record<string, string | undefined>, isStep = false) {
     // Not the ones React holds: two quick changes would undo each other.
     const changed = new URLSearchParams(window.location.search);
     for (const [name, value] of Object.entries(next)) {
       if (value) changed.set(name, value);
       else changed.delete(name);
     }
-    window.history.replaceState(null, "", changed.size > 0 ? `?${changed}` : window.location.pathname);
+    const address = changed.size > 0 ? `?${changed}` : window.location.pathname;
+    if (isStep) window.history.pushState(null, "", address);
+    else window.history.replaceState(null, "", address);
   }
   return { read: (name: string) => params.get(name) ?? undefined, change };
 }
@@ -161,6 +164,8 @@ export function EventList() {
   const destinationId = destinations.find(({ id }) => id === read("to"))?.id;
   const from = readMoment(read("from"));
   const until = readMoment(read("until"));
+  // Someone who chooses 12:54 sees the events of that minute too.
+  const to = until && new Date(Date.parse(until) + 60_000).toISOString();
   const typed = useSettled(search.trim());
 
   const query = new URLSearchParams();
@@ -168,7 +173,7 @@ export function EventList() {
   if (destinationId) query.set("destination", destinationId);
   if (typed) query.set("q", typed);
   if (from) query.set("from", from);
-  if (until) query.set("to", until);
+  if (to) query.set("to", to);
   if (filter !== "all") query.set("status", filter);
   const { page, isOld, failure, isLoadingMore, loadMore, retry } = useEvents(query.toString());
   const events = page?.events ?? [];
@@ -192,7 +197,7 @@ export function EventList() {
       destinationId,
       search: typed || undefined,
       from,
-      to: until,
+      to,
       status: filter === "needs-you" ? "needs-you" : filter === "waiting" ? "retrying" : undefined,
     },
   };
@@ -213,7 +218,7 @@ export function EventList() {
     list.current?.scrollTo({ top: 0 });
   }
 
-  const open = (event: SavedEvent | undefined) => change({ event: event?.id });
+  const open = (event: SavedEvent | undefined) => change({ event: event?.id }, event !== undefined && openedId === undefined);
 
   function step(by: 1 | -1) {
     const next = events[place + by];
@@ -371,7 +376,7 @@ export function EventList() {
           <ScrollArea className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain" ref={list}>
             {page && failure && (
               <div className="px-4 pt-3 sm:px-5">
-                <Alert action={<Button onClick={retry} size="sm">Try again</Button>} title={explainFailure(failure).title} tone="waiting">
+                <Alert action={<RetryButton failure={failure} onRetry={retry} size="sm" />} title={explainFailure(failure).title} tone="waiting">
                   These events may not be the latest. We keep trying.
                 </Alert>
               </div>

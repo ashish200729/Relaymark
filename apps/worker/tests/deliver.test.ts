@@ -191,9 +191,13 @@ describe("delivering", { concurrency: true }, () => {
     await until(async () => (await shop.readDeliveries(eventId))[0]?.jobId === null);
     assert.equal(app.arrived.length, 1);
 
+    const meanwhile = await shop.receive();
+    assert.equal((await shop.readDeliveries(meanwhile))[0]?.state, "pending", "what arrives now is kept for it");
+
     await shop.changeApp(0, { isEnabled: true });
     await inState(shop, eventId, "delivered");
-    assert.equal(app.arrived.length, 2);
+    await inState(shop, meanwhile, "delivered");
+    assert.equal(app.arrived.length, 3);
   });
 
   test("an app that is deleted gets nothing more", async (context) => {

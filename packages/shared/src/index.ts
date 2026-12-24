@@ -29,6 +29,7 @@ export {
   EVENT_FILTERS,
   EVENTS_PER_PAGE,
   MAX_EVENT_BYTES,
+  MAX_PROJECT_BYTES,
   OUTCOMES,
   type Attempt,
   type Day,

@@ -216,7 +216,7 @@ function Project() {
       </div>
       <Example title="Figures" note="Deliveries and events are different things, so each number says what it counts.">
         <div className="rounded-2xl bg-card">
-          <Figures deliveries={{ needsYou: 4, retrying: 12, waiting: 1, delivered: 385 }} events={240} />
+          <Figures deliveries={{ needsYou: 4, retrying: 12, waiting: 1, delivered: 385 }} events={240} since="" />
         </div>
       </Example>
       <Example title="Open incidents" note="The most urgent one first.">

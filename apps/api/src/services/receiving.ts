@@ -8,6 +8,7 @@ import { describeEvent, type Description } from "./describe-event.ts";
 import { getHeadersToSave } from "./event-headers.ts";
 import { readEvent } from "./read-event.ts";
 import { isSignedBy } from "./signatures.ts";
+import { createStorage } from "./storage.ts";
 
 const TOKEN = /^[\w-]{32}$/;
 
@@ -22,6 +23,8 @@ export interface ReceivingOptions {
 // one transaction. It needs only the database:
 // not the worker, and not the apps the events go to.
 export function createReceivingService({ db, queue, secretBox, log }: ReceivingOptions) {
+  const storage = createStorage(db);
+
   // Words are a help, not part of the event. A mistake in ours must not cost one.
   function describe(kind: SourceKind, type: string, payload: unknown): Description {
     try {
@@ -58,8 +61,10 @@ export function createReceivingService({ db, queue, secretBox, log }: ReceivingO
           throw new RequestError("bad-signature", "The signature does not match, or is too old.");
         }
       }
+      const event = read(source, headers, body);
+      await storage.makeSureItFits(source.projectId, body.length);
       const { id: eventId, isDuplicate } = await saveEvent(db, queue, source, {
-        ...read(source, headers, body),
+        ...event,
         headers: getHeadersToSave(headers),
         body,
       });

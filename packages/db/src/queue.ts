@@ -33,7 +33,7 @@ const queueOptions = {
 // How many requests one app gets at the same time, from all workers together. A
 // slow app then never takes the places of the others, and one that just came
 // back is not flooded with everything it missed.
-const PER_APP = { default: 5, tiers: { retry: 2 } };
+const PER_APP = { default: 4, tiers: { retry: 2 } };
 
 export interface Job {
   id: string;

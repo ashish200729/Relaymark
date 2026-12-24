@@ -35,7 +35,9 @@ export function DeleteSource({ source, onClose, leaveTo }: { source: DashboardSo
   const { remove } = useWorkspace();
   return (
     <DeleteDialog item={source} onClose={onClose} onDelete={(id) => remove(`/api/sources/${id}`, leaveTo)}>
-      Its webhook address stops working at once, and cannot be brought back. Events that already arrived stay. To stop it for a while, disable it instead.
+      Its webhook address stops working at once, and cannot be brought back. Events that already arrived stay.{" "}
+      {source?.kind === "stripe" && "Those that are not delivered yet can no longer be signed, so your app may refuse them. "}
+      To stop it for a while, disable it instead.
     </DeleteDialog>
   );
 }

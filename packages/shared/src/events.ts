@@ -6,8 +6,12 @@ import type { SourceKind } from "./setup.ts";
 // those at once could use up the memory, and that would lose more than one event.
 export const MAX_EVENT_BYTES = 10 * 1024 * 1024;
 
+// How much all the events of one project may take up. Everybody shares one
+// database, and events are kept for good.
+export const MAX_PROJECT_BYTES = 100 * 1024 * 1024;
+
 // Why an event was refused although its address is right.
-export type RefusalReason = "bad-signature" | "malformed" | "too-big";
+export type RefusalReason = "bad-signature" | "malformed" | "too-big" | "full";
 
 export interface Refusal {
   at: string;

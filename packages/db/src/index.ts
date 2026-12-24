@@ -44,7 +44,7 @@ export * from "./playground.ts";
 export * from "./overview.ts";
 export { countAttempt, type RateLimit } from "./rate-limit.ts";
 export { getNextAttempt, type Failure } from "./retries.ts";
-export { findSourceByToken, noteRefusal, saveEvent, type NewEvent } from "./receiving.ts";
+export { countStoredBytes, findSourceByToken, noteRefusal, saveEvent, type NewEvent } from "./receiving.ts";
 export * as schema from "./schema.ts";
 export {
   changeSources,

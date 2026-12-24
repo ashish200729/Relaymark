@@ -12,8 +12,9 @@ import type { Logger } from "pino";
 import { createDeliver } from "./deliver.ts";
 import { repeat } from "./lib/repeat.ts";
 
-// Attempts at the same time. They mostly wait for an answer.
-const CONCURRENCY = 30;
+// Attempts at the same time. They mostly wait for an answer. More than all the
+// apps of one project can take up, so a project with slow apps holds up nobody else.
+const CONCURRENCY = 60;
 const SWEEP_INTERVAL_MS = 15_000;
 // Longer than a request may take, and shorter than hosts wait before they kill.
 const STOP_TIMEOUT_MS = 15_000;

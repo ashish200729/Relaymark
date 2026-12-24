@@ -6,7 +6,7 @@ import { after, before, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { createDatabase, schema } from "@relaymark/db";
 import { createTestDatabase } from "@relaymark/db/testing";
-import { MAX_EVENT_BYTES, type Connections, type EventDetails, type EventPage, type SourceKind } from "@relaymark/shared";
+import { MAX_EVENT_BYTES, MAX_PROJECT_BYTES, type Connections, type EventDetails, type EventPage, type SourceKind } from "@relaymark/shared";
 import { count, eq, sql } from "drizzle-orm";
 import { makeSampleRequest } from "../src/demo/sample-request.ts";
 import { buildTestApp } from "./build-test-app.ts";
@@ -163,7 +163,7 @@ test("a disabled source refuses events until it is enabled again", async () => {
   assert.equal((await list()).length, 1);
 });
 
-test("each enabled destination gets a delivery of its own", async () => {
+test("each destination gets a delivery of its own, also one that is disabled for now", async () => {
   const { person, find, shop, pay, read } = await newShop();
   const sourceIds = [find("stripe").id];
   const add = async (name: string) =>
@@ -174,8 +174,8 @@ test("each enabled destination gets a delivery of its own", async () => {
 
   const { id } = await assertAccepted(pay());
   const { deliveries } = await read(id);
-  assert.deepEqual(deliveries.map(({ destinationId }) => destinationId), [shop.id, emails, stock]);
-  assert.equal(new Set(deliveries.map((delivery) => delivery.id)).size, 3);
+  assert.deepEqual(deliveries.map(({ destinationId }) => destinationId), [shop.id, emails, stock, old]);
+  assert.equal(new Set(deliveries.map((delivery) => delivery.id)).size, 4);
   assert.ok(deliveries.every(({ status, attempts }) => status === "waiting" && attempts.length === 0));
 });
 
@@ -313,6 +313,21 @@ test("a request that makes no sense is refused", async () => {
   await assertRefused(sendEventTo(app, `http://localhost/in/${"a".repeat(32)}`, { headers: json, body: "{}" }), 404);
   await assertRefused(sendEventTo(app, "http://localhost/in/short", { headers: json, body: "{}" }), 404);
   assert.equal((await app.inject({ url: new URL(find("custom").address).pathname })).statusCode, 405);
+});
+
+test("a project that used all of its room is told so, and the others go on", async () => {
+  const { find, readSource, pay } = await newShop();
+  const [source] = await database.db.select().from(schema.sources).where(eq(schema.sources.id, find("custom").id));
+  // Large, and quick to make: Postgres keeps them small.
+  await database.db.execute(sql`
+    insert into events (project_id, source_kind, type, headers, body)
+    select ${source?.projectId}, 'custom', 'bulk', '{}', convert_to(repeat('x', ${MAX_PROJECT_BYTES / 10}), 'utf8') from generate_series(1, 10)`);
+  const refused = await sendEventTo(app, find("custom").address, { headers: { "content-type": "application/json" }, body: "{}" });
+  assert.equal(refused.statusCode, 507);
+  assert.equal((await readSource("custom"))?.lastRefusal?.reason, "full");
+  await assertRefused(pay(), 507);
+  const other = await newShop();
+  await assertAccepted(other.pay());
 });
 
 test("a custom source can send anything, and GitHub can send a form", async () => {

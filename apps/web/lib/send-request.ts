@@ -47,7 +47,7 @@ export function explainFailure({ code, retryAfterSeconds }: RequestFailure): { t
         advice: `Wait ${retryAfterSeconds ? formatWait(retryAfterSeconds) : "a moment"}, then try again.`,
       };
     case "not-signed-in":
-      return { title: "You are signed out", advice: "Reload the page to sign in again." };
+      return { title: "You are signed out", advice: "Sign in again to go on where you were." };
     case "not-found":
       return { title: "This was changed somewhere else", advice: "Reload the page to see the latest." };
     case "limit-reached":

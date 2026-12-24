@@ -1,4 +1,4 @@
-import { isReady, MAX_EVENT_BYTES, type RefusalReason, type Source } from "@relaymark/shared";
+import { isReady, MAX_EVENT_BYTES, MAX_PROJECT_BYTES, type RefusalReason, type Source } from "@relaymark/shared";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { Time } from "@/components/ui/time";
@@ -7,9 +7,12 @@ import { formatBytes } from "@/lib/format";
 import { sourceNames } from "./source-kinds";
 
 const reasons: Record<RefusalReason, (service: string) => string> = {
-  "bad-signature": (service) => `its signature does not match this secret. Copy the secret from ${service} again`,
+  // GitHub does not show a secret again, so there is nothing to copy.
+  "bad-signature": (service) =>
+    `its signature does not match this secret. ${service === "GitHub" ? "Save the same secret here and in GitHub" : `Copy the secret from ${service} again`}`,
   malformed: () => "it was not an event we can read",
   "too-big": () => `it was larger than ${formatBytes(MAX_EVENT_BYTES)}`,
+  full: () => `this project has used all of its ${formatBytes(MAX_PROJECT_BYTES)}`,
 };
 
 // What we have heard from a source. This is how someone finds out that a secret

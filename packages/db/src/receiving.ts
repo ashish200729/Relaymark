@@ -11,6 +11,15 @@ export async function findSourceByToken(db: Database, token: string): Promise<So
   return source;
 }
 
+// How large all the events of a project are together, without reading them.
+export async function countStoredBytes(db: Database, projectId: string): Promise<number> {
+  const [stored] = await db
+    .select({ bytes: sql<number>`coalesce(sum(octet_length(${events.body})), 0)::float8` })
+    .from(events)
+    .where(eq(events.projectId, projectId));
+  return stored?.bytes ?? 0;
+}
+
 export type NewEvent = Pick<
   typeof events.$inferInsert,
   "externalId" | "type" | "summary" | "customer" | "reference" | "headers" | "body"
@@ -62,17 +71,24 @@ export async function saveEvent(
     // Locked, so an app that is deleted right now is either gone already or
     // still there until this is saved.
     const goesTo = await tx
-      .select({ appId: apps.id, appName: apps.name })
+      .select({ appId: apps.id, appName: apps.name, isEnabled: apps.isEnabled })
       .from(routes)
       .innerJoin(apps, eq(apps.id, routes.appId))
-      .where(and(eq(routes.sourceId, sourceId), eq(apps.isEnabled, true)))
+      .where(eq(routes.sourceId, sourceId))
       .for("key share", { of: apps });
     if (goesTo.length > 0) {
-      const added = goesTo.map((app) => ({ ...app, id: randomUUID(), eventId: saved.id, jobId: newJobId() }));
+      // One that is disabled gets no job yet, so its delivery waits until it is
+      // enabled again. Then requeueStranded picks it up.
+      const added = goesTo.map(({ isEnabled, ...app }) => ({
+        ...app,
+        id: randomUUID(),
+        eventId: saved.id,
+        jobId: isEnabled ? newJobId() : null,
+      }));
       await tx.insert(deliveries).values(added);
       await addJobs(
         tx,
-        added.map(({ id, jobId, appId }) => ({ id: jobId, deliveryId: id, appId, isRetry: false })),
+        added.flatMap(({ id, jobId, appId }) => (jobId ? [{ id: jobId, deliveryId: id, appId, isRetry: false }] : [])),
       );
     }
 

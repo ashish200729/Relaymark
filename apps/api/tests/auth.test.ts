@@ -155,14 +155,31 @@ test("one visitor gets three tries, and cannot get more by inventing addresses",
   assert.deepEqual(forgedStatuses, [401, 401, 401, 429]);
 });
 
-test("one account gets twenty tries, wherever they come from", async () => {
+test("too many tries from one address do not lock the owner out, too many from everywhere do", async () => {
   const { email } = await signUp();
-  const attempt = (password: string) => post("sign-in/email", { body: { email, password } });
-  for (let i = 0; i < 20; i++) assert.equal((await attempt("not the right password")).statusCode, 401);
+  const stranger = newVisitor();
+  const signIn = (from: string) => post("sign-in/email", { body: { email, password: PASSWORD }, from });
+  const tried = (key: string, count: number) =>
+    database.db
+      .insert(schema.rateLimits)
+      .values({ key, count, resetsAt: new Date(Date.now() + 15 * 60_000) })
+      .onConflictDoUpdate({ target: schema.rateLimits.key, set: { count } });
 
-  const blocked = await attempt(PASSWORD);
+  await tried(`sign-in:${email}:${stranger}`, 20);
+  const blocked = await signIn(stranger);
   assert.equal(blocked.statusCode, 429);
   assert.ok(Number(blocked.headers["retry-after"]) > 800);
+  assert.equal((await signIn(newVisitor())).statusCode, 200);
+
+  await tried(`sign-in:${email}`, 200);
+  assert.equal((await signIn(newVisitor())).statusCode, 429);
+});
+
+test("one address can make only so many accounts in an hour", async () => {
+  const from = newVisitor();
+  const statuses = [];
+  for (let i = 0; i < 21; i++) statuses.push((await post("sign-up/email", { body: { name: "", email: newEmail(), password: PASSWORD }, from })).statusCode);
+  assert.deepEqual([statuses.filter((status) => status === 200).length, statuses.at(-1)], [20, 429]);
 });
 
 test("Better Auth's other endpoints are closed", async () => {

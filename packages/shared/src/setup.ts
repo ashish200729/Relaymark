@@ -83,6 +83,7 @@ export function checkSecret(kind: SourceKind, secret: string): string | undefine
 export function checkAppUrl(url: string): string | undefined {
   if (!url) return "Enter the address events should go to.";
   if (url.length > URL_MAX_LENGTH) return `Use ${URL_MAX_LENGTH} characters or fewer.`;
+  if (/\s/.test(url)) return "Remove the space from the address.";
   const parsed = URL.canParse(url) ? new URL(url) : undefined;
   if (parsed?.protocol !== "https:") return "Start with https://, so events are sent securely.";
   if (parsed.username || parsed.password) return "Remove the username and password from the address.";

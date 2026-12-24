@@ -53,6 +53,13 @@ test("an event arrives, is saved once, and can be read in full", async ({ page, 
     await expect(places.filter({ hasText: "Test app" })).toContainText("1 try, answered in");
   });
 
+  await test.step("the back button closes it, and stays on the list", async () => {
+    await page.goBack();
+    await expect(page.getByRole("region", { name: "Where it goes" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Maya Okafor paid $84.00" })).toBeVisible();
+    await page.goForward();
+  });
+
   await test.step("its data and headers are shown, without the signature", async () => {
     const received = page.getByRole("region", { name: "What arrived" });
     await expect(received.getByText('"maya@example.com"')).toBeVisible();

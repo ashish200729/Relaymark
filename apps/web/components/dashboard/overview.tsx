@@ -11,12 +11,12 @@ import { Alert } from "@/components/ui/feedback";
 import { formatCount, formatNames } from "@/lib/format";
 import { explainFailure } from "@/lib/send-request";
 import { LIVE_MS, useLive } from "@/lib/use-live";
-import { Activity, addUp, getTotal } from "./activity";
+import { Activity, addUp, getStart, getTotal } from "./activity";
 import { ConnectAlert } from "./connect-alert";
 import { getEventHref } from "./find-events";
 import { getPlaygroundApps, getSending } from "./find-routes";
 import { Intro, panel, Part } from "./intro";
-import { LoadFailure } from "./load-failure";
+import { LoadFailure, RetryButton } from "./load-failure";
 import { Route } from "./route";
 import { useWorkspace } from "./workspace/workspace";
 
@@ -158,7 +158,7 @@ export function Overview() {
     <>
       {failure && (
         <div className="mb-8">
-          <Alert action={<Button onClick={retry} size="sm">Try again</Button>} title={explainFailure(failure).title} tone="waiting">
+          <Alert action={<RetryButton failure={failure} onRetry={retry} size="sm" />} title={explainFailure(failure).title} tone="waiting">
             What you see may not be the latest. We keep trying.
           </Alert>
         </div>
@@ -167,7 +167,7 @@ export function Overview() {
       <ConnectAlert sources={sources} />
       {hasEvents && (
         <div className="mt-9">
-          <Figures deliveries={add(health)} events={getTotal(addUp(day.columns))} />
+          <Figures deliveries={add(health)} events={getTotal(addUp(day.columns))} since={getStart(day)} />
         </div>
       )}
       {incidents.total > 0 && (

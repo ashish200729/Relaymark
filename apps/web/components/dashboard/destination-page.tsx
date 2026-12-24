@@ -34,7 +34,7 @@ const tries: Record<string, number> = { 1: 8, 24: 20, 72: 44 } satisfies Record<
 // The rest of the sentence that starts with its name, and what to do next.
 function describe({ id, url, isEnabled }: Destination, sources: DashboardSource[]): { rest: string; advice: string } {
   if (!isEnabled) {
-    return { rest: "is disabled.", advice: "Events on their way to it wait until you enable it again. You can still send it a test." };
+    return { rest: "is disabled.", advice: "Its events are kept, and sent once you enable it again. You can still send it a test." };
   }
   const connected = sources.filter(({ destinationIds }) => destinationIds.includes(id));
   if (connected.length === 0) return { rest: "gets nothing yet.", advice: "Choose at least one source below." };
@@ -146,7 +146,7 @@ function DestinationDetails({ destination }: { destination: Destination }) {
       <Section note="Shown wherever its events are." title="Name">
         <SavedField check={checkName} hidesLabel label="Name" save={(next) => save({ name: next })} saved={name} />
       </Section>
-      <Section note="Disable it to stop sending for a while. Your other destinations carry on." title="Status">
+      <Section note="Disable it to stop sending for a while. Its events are kept until you enable it, and your other destinations carry on." title="Status">
         <Switch checked={isEnabled} label="Enabled" onChange={setIsEnabled} />
       </Section>
       <Section note="Your sources and other destinations stay as they are." title="Delete">

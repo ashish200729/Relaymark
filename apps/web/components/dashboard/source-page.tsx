@@ -116,14 +116,17 @@ function describe(source: DashboardSource, goesTo: string[]): { rest: string; ad
   if (lacksSecret(source)) {
     return {
       rest: "needs its signing secret.",
-      advice: `Give ${sourceNames[source.kind]} the address below, then paste the secret it gives you.`,
+      advice:
+        source.kind === "github"
+          ? "Make a secret below, then give GitHub that secret and the address."
+          : `Give ${sourceNames[source.kind]} the address below, then paste the secret it gives you.`,
     };
   }
   if (goesTo.length > 0) {
     return { rest: `goes to ${formatNames(goesTo, "destination")}.`, advice };
   }
   return source.destinationIds.length > 0
-    ? { rest: "goes nowhere right now.", advice: "Every destination it goes to is disabled." }
+    ? { rest: "goes nowhere right now.", advice: "Every destination it goes to is disabled. Its events are kept for them." }
     : { rest: "goes nowhere yet.", advice: "Choose at least one destination below, or its events have no place to go." };
 }
 

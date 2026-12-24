@@ -71,8 +71,8 @@ function DeliveryBlock({ delivery, onResend }: { delivery: Delivery; onResend?: 
       <div className="flex items-center gap-3 py-3 pr-3 pl-4">
         <RouteMark deliveries={[delivery]} />
         <div className="min-w-0 flex-1 text-ui">
-          <p className="truncate font-medium">
-            {delivery.app} <span className={cx("ml-1", className)}>{label}</span>
+          <p className="flex gap-2 font-medium">
+            <span className="truncate">{delivery.app}</span> <span className={cx("shrink-0", className)}>{label}</span>
           </p>
           <p className="text-muted-foreground">{describeDelivery(delivery)}</p>
         </div>
@@ -178,7 +178,7 @@ export function EventDetail<Related extends EventSummary>({ event, related, getH
             ))}
           </ul>
         ) : (
-          <Nothing title="Nowhere">It is saved, but {event.source} had no enabled destination when it arrived.</Nothing>
+          <Nothing title="Nowhere">It is saved, but {event.source} had no destination when it arrived.</Nothing>
         )}
       </Block>
       {related.length > 0 && (

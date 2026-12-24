@@ -162,7 +162,7 @@ export async function listEvents(db: Database, ownerId: string, query: EventQuer
       ...matches(query),
       status ? inArray(getEventStatus(query.incidentId), statusesOf[status]) : undefined,
       beforeId
-        ? sql`(${events.receivedAt}, ${events.id}) < (select before.received_at, before.id from ${events} before where before.id = ${beforeId})`
+        ? sql`(${events.receivedAt}, ${events.id}) < (select before.received_at, before.id from ${events} before where before.id = ${beforeId} and before.project_id = ${events.projectId})`
         : undefined,
     ),
     limit + 1,

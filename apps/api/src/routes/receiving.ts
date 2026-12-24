@@ -11,7 +11,7 @@ const params = z.object({ token: z.string() });
 
 // Only what someone can fix by looking at the source. One that is disabled or has
 // no secret says so already.
-const reasons: Record<number, RefusalReason> = { 400: "malformed", 401: "bad-signature", 413: "too-big" };
+const reasons: Record<number, RefusalReason> = { 400: "malformed", 401: "bad-signature", 413: "too-big", 507: "full" };
 
 // While it is read, an event takes a few times its size in memory. Many large ones
 // at once would stop a small host, so they wait for each other, still unread. When

@@ -2,10 +2,10 @@
 
 import { ATTENTION_PER_PAGE, MAX_ATTENTION_ITEMS, type AttemptResult, type AttentionGroup, type AttentionItem, type AttentionPage } from "@relaymark/shared";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { getEventHref } from "@/components/dashboard/find-events";
 import { Intro, panel, Part } from "@/components/dashboard/intro";
-import { LoadFailure } from "@/components/dashboard/load-failure";
+import { LoadFailure, RetryButton } from "@/components/dashboard/load-failure";
 import { getTitle, OpenedEvent, useEventDetails } from "@/components/dashboard/opened-event";
 import { SimulatedTag } from "@/components/events/simulated-tag";
 import { SourceGlyph } from "@/components/events/source-kinds";
@@ -183,6 +183,7 @@ export function NeedsYou() {
   const [openedId, setOpenedId] = useState<string>();
   const [isOpen, setIsOpen] = useState(false);
   const details = useEventDetails(openedId);
+  const list = useRef<HTMLUListElement>(null);
 
   if (!data) return failure ? <LoadFailure failure={failure} onRetry={retry} /> : <Loading />;
   const { items, groups, total } = data;
@@ -194,7 +195,7 @@ export function NeedsYou() {
     <>
       {failure && (
         <div className="mb-6">
-          <Alert action={<Button onClick={retry} size="sm">Try again</Button>} title={explainFailure(failure).title} tone="waiting">
+          <Alert action={<RetryButton failure={failure} onRetry={retry} size="sm" />} title={explainFailure(failure).title} tone="waiting">
             This may not be the latest. We keep trying.
           </Alert>
         </div>
@@ -228,7 +229,7 @@ export function NeedsYou() {
           </Part>
           <Part title="What did not arrive">
             <div className="@container">
-              <ul aria-label="Deliveries that need you" className={panel}>
+              <ul aria-label="Deliveries that need you" className={cx(panel, "outline-none")} ref={list} tabIndex={-1}>
                 {items.map((item) => (
                   <Item
                     item={item}
@@ -237,7 +238,11 @@ export function NeedsYou() {
                       setOpenedId(eventId);
                       setIsOpen(true);
                     }}
-                    onSent={retry}
+                    onSent={() => {
+                      retry();
+                      // Its row goes away. Whoever pressed it with a key stays in the list.
+                      list.current?.focus({ preventScroll: true });
+                    }}
                   />
                 ))}
               </ul>

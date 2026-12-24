@@ -59,6 +59,8 @@ export function SortableList<Item extends { id: string; label: string }>({
     setDrag({ ...drag, to, y: (to - drag.from) * drag.step, isSettling: true });
     timer.current = setTimeout(() => {
       setDrag(undefined);
+      // The click that ends a drag has come and gone. The next one is meant.
+      wasDragged.current = false;
       onDraggingChange?.(false);
       if (to !== drag.from) reorder(drag.from, to);
     }, SETTLE_MS);

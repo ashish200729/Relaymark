@@ -8,9 +8,12 @@ import { RequestError } from "../lib/request-error.ts";
 
 const SESSION_SECONDS = 30 * 24 * 60 * 60;
 
-// Better Auth already limits each address to 3 tries in 10 seconds. This also
-// limits each account, for someone who keeps changing their address.
+// Better Auth already limits each address to 3 tries in 10 seconds. These also
+// limit each account: from one address, and from all of them for someone who keeps
+// changing it. The second is higher, so a stranger who knows an email cannot easily
+// lock its owner out.
 const SIGN_IN_LIMIT = { max: 20, windowSeconds: 15 * 60 };
+const SIGN_IN_LIMIT_ANYWHERE = { max: 200, windowSeconds: 15 * 60 };
 
 interface Credentials {
   email: string;
@@ -40,6 +43,8 @@ export function createAuth({ db, secret, webUrl, isBreachedPassword, log }: Auth
     session: { expiresIn: SESSION_SECONDS, disableSessionRefresh: true },
     rateLimit: {
       enabled: true,
+      // Enough for an office, and too few to make accounts by the hundred.
+      customRules: { "/sign-up/email": { window: 60 * 60, max: 20 } },
       customStorage: {
         async consume(key, { max, window }) {
           const { allowed, retryAfterSeconds } = await countAttempt(db, key, { max, windowSeconds: window });
@@ -48,12 +53,14 @@ export function createAuth({ db, secret, webUrl, isBreachedPassword, log }: Auth
       },
     },
     hooks: {
-      before: createAuthMiddleware(async ({ path, body }) => {
+      before: createAuthMiddleware(async ({ path, body, headers }) => {
         if (path === "/sign-in/email") {
           const { email } = body as Credentials;
-          const { allowed, retryAfterSeconds } = await countAttempt(db, `sign-in:${email.toLowerCase()}`, SIGN_IN_LIMIT);
-          if (!allowed) {
-            throw new RequestError("too-many-tries", "Too many tries for this account.", { retryAfterSeconds });
+          const account = `sign-in:${email.toLowerCase()}`;
+          const here = await countAttempt(db, `${account}:${headers?.get(CLIENT_IP_HEADER) ?? ""}`, SIGN_IN_LIMIT);
+          const anywhere = here.allowed ? await countAttempt(db, account, SIGN_IN_LIMIT_ANYWHERE) : here;
+          if (!anywhere.allowed) {
+            throw new RequestError("too-many-tries", "Too many tries for this account.", { retryAfterSeconds: anywhere.retryAfterSeconds });
           }
         }
         if (path === "/sign-up/email") {

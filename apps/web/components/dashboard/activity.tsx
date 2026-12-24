@@ -17,6 +17,8 @@ const outcomes: Record<Outcome, { label: string; href: string; bar: string }> = 
   "not-sent": { label: "Not sent", href: "?status=not-sent", bar: "bg-border-strong" },
 };
 
+export const getStart = (day: Day) => new Date(Date.parse(day.endsAt) - DAY_COLUMNS * COLUMN_MS).toISOString();
+
 export const getTotal = (counts: OutcomeCounts) => OUTCOMES.reduce((sum, outcome) => sum + counts[outcome], 0);
 
 export const addUp = (columns: OutcomeCounts[]) =>

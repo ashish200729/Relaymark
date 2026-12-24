@@ -15,8 +15,9 @@ export interface DatabaseOptions {
 
 // Postgres gives up on a query itself, and on a transaction whose owner went
 // silent: a worker that froze or lost its machine would otherwise keep its locks,
-// and hold up an app for good.
-const LIMITS = { statement_timeout: 10_000, idle_in_transaction_session_timeout: 10_000 };
+// and hold up an app for good. That comes first, so whoever waits for the lock
+// still gets it.
+const LIMITS = { statement_timeout: 10_000, idle_in_transaction_session_timeout: 5_000 };
 // Longer than Postgres takes to give up, so it is only for when no answer comes at all.
 export const SILENT_AFTER_MS = 12_000;
 

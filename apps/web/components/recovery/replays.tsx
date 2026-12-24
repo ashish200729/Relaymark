@@ -104,7 +104,13 @@ export function ReplayProvider({ children }: { children: ReactNode }) {
           question?.onAnswer(isSent);
           setQuestion(undefined);
         }}
-        onSend={send}
+        onSend={async (selection) => {
+          const failure = await send(selection);
+          // Someone or something was faster. There is nothing left to confirm.
+          if (failure?.code !== "nothing-to-send") return failure;
+          const { title, advice } = explainFailure(failure);
+          showToast({ title, description: advice });
+        }}
         question={question}
       />
     </ReplayContext>
