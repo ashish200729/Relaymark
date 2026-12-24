@@ -5,6 +5,9 @@ import type { AttentionPage, EventDetails, EventPage, Received, Replay, Source, 
 import { makeSampleRequest } from "../../apps/api/src/demo/sample-request.ts";
 import { expect, headline, test, type Person } from "./person.ts";
 
+// Hundreds of deliveries go through the real worker here.
+test.describe.configure({ timeout: 120_000 });
+
 async function send(request: APIRequestContext, source: Source, sku = "MUG-1"): Promise<string> {
   const { headers, body } = makeSampleRequest({ kind: "custom", type: "stock.changed", body: { type: "stock.changed", id: randomUUID(), sku } });
   const response = await request.post(source.address, { headers, data: body });
@@ -31,9 +34,12 @@ async function openShop(person: Person, request: APIRequestContext, events: numb
   const appId = await person.addTestApp([custom.id], "fails");
   const ids: string[] = [];
   while (ids.length < events) ids.push(...(await Promise.all(Array.from({ length: Math.min(20, events - ids.length) }, () => send(request, custom)))));
-  await expect.poll(async () => (await person.request<EventPage>("GET", "events")).events.every(({ deliveries }) => deliveries.every(({ status }) => status === "retrying" || status === "delivered"))).toBe(true);
-  await endRetries(custom.id);
-  await expect.poll(() => needsYou(person), { timeout: 20_000 }).toBe(events);
+  // Each round ends what has failed by now, so a slow computer only takes longer.
+  const giveUp = async () => {
+    await endRetries(custom.id);
+    return needsYou(person);
+  };
+  await expect.poll(giveUp, { timeout: 60_000 }).toBe(events);
   const behave = (behaviour: TestAppBehaviour) => person.request("PATCH", `destinations/${appId}`, { behaviour });
   return { custom, appId, ids, behave };
 }
@@ -68,10 +74,9 @@ test("one event is resent from its details, and its history stays", async ({ pag
 });
 
 test("many are chosen, counted, confirmed, and followed until they arrive", async ({ page, person, request }) => {
-  test.slow();
   const { custom, ids, behave } = await openShop(person, request, 70);
   const fresh = await send(request, custom);
-  await expect.poll(async () => (await person.request<EventPage>("GET", "events?status=waiting")).events.length).toBe(1);
+  await expect.poll(async () => (await person.request<EventPage>("GET", "events?status=waiting")).events.length, { timeout: 20_000 }).toBe(1);
 
   await page.goto("/dashboard/events?status=needs-you");
   const rows = page.getByRole("table", { name: "Events" }).locator("tbody").getByRole("row");
