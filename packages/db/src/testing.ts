@@ -32,6 +32,7 @@ export async function createTestDatabase() {
 
   return {
     db: database.db,
+    url: url.href,
     async close() {
       await database.close();
       await runAsAdmin(adminUrl, `drop database ${name} with (force)`);
