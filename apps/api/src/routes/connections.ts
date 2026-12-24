@@ -1,3 +1,4 @@
+import { PLAYGROUND_APPS } from "@relaymark/db";
 import {
   checkAppUrl,
   checkName,
@@ -23,7 +24,8 @@ const url = text(checkAppUrl).transform((typed) => new URL(typed).href);
 const newSource = z.object({
   kind: z.enum(SOURCE_KINDS),
   name,
-  destinationIds: z.array(z.uuid()).max(MAX_DESTINATIONS),
+  // Those of the playground do not count towards the limit.
+  destinationIds: z.array(z.uuid()).max(MAX_DESTINATIONS + PLAYGROUND_APPS.length),
 });
 // Strict, so a misspelled change is refused instead of quietly doing nothing.
 const sourceChanges = z

@@ -311,7 +311,8 @@ export const deliveries = pgTable(
     index("deliveries_failed_idx")
       .on(table.appId)
       .where(sql.raw("state = 'failed'")),
-    index("deliveries_incident_idx").on(table.incidentId),
+    // With the event, so the events of a large incident are found without the table.
+    index("deliveries_incident_idx").on(table.incidentId, table.eventId),
     index("deliveries_replay_idx").on(table.replayId),
   ],
 );

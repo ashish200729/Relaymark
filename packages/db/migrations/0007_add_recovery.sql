@@ -46,7 +46,7 @@ ALTER TABLE "deliveries" ADD CONSTRAINT "deliveries_replay_id_replays_id_fk" FOR
 ALTER TABLE "deliveries" ADD CONSTRAINT "deliveries_incident_id_incidents_id_fk" FOREIGN KEY ("incident_id") REFERENCES "public"."incidents"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "delivery_attempts" ADD CONSTRAINT "delivery_attempts_replay_id_replays_id_fk" FOREIGN KEY ("replay_id") REFERENCES "public"."replays"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "deliveries_failed_idx" ON "deliveries" USING btree ("app_id") WHERE state = 'failed';--> statement-breakpoint
-CREATE INDEX "deliveries_incident_idx" ON "deliveries" USING btree ("incident_id");--> statement-breakpoint
+CREATE INDEX "deliveries_incident_idx" ON "deliveries" USING btree ("incident_id","event_id");--> statement-breakpoint
 CREATE INDEX "deliveries_replay_idx" ON "deliveries" USING btree ("replay_id");--> statement-breakpoint
 CREATE INDEX "delivery_attempts_replay_idx" ON "delivery_attempts" USING btree ("replay_id");--> statement-breakpoint
 UPDATE "deliveries" SET "finished_at" = "last"."at" FROM (SELECT "delivery_id", max("started_at") AS "at" FROM "delivery_attempts" GROUP BY "delivery_id") "last" WHERE "last"."delivery_id" = "deliveries"."id" AND "deliveries"."state" IN ('delivered', 'failed');

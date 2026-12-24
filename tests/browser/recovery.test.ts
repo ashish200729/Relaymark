@@ -126,7 +126,12 @@ test("many are chosen, counted, confirmed, and followed until they arrive", asyn
   const { replay } = await person.request<{ replay: Replay }>("GET", "replays/latest");
   expect(replay).toMatchObject({ total: 70, delivered: 70, waiting: 0 });
   const one = await person.request<EventDetails>("GET", `events/${ids[0]}`);
-  expect(one.deliveries.map(({ app, attempts }) => [app, attempts.length])).toEqual([["Emails", 1], ["Test app", 3]]);
+  const [emails, app] = one.deliveries;
+  expect(emails?.attempts).toHaveLength(1);
+  // The slow app ran out of time first, so it took more than one try. Only one was asked for.
+  expect(app?.attempts.filter(({ isManual }) => isManual)).toHaveLength(1);
+  expect(app?.attempts[0]).toMatchObject({ number: 1, isManual: false });
+  expect(app?.attempts.at(-1)?.result).toMatchObject({ status: 200 });
   // It was only being retried, so nobody asked for it.
   const other = await person.request<EventDetails>("GET", `events/${fresh}`);
   expect(other.deliveries.flatMap(({ attempts }) => attempts).some(({ isManual }) => isManual)).toBe(false);

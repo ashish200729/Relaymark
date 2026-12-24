@@ -1,5 +1,5 @@
 {
-  "id": "6b74f07e-6913-4b04-91b6-fa043079c084",
+  "id": "8d1f9eb6-c92d-4a8e-b11b-774ce4d07a41",
   "prevId": "8f763afe-91df-4f2b-9c5d-0aa887ef6619",
   "version": "7",
   "dialect": "postgresql",
@@ -419,6 +419,12 @@
           "columns": [
             {
               "expression": "incident_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "event_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

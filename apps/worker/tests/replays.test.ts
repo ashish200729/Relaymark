@@ -90,6 +90,25 @@ describe("sending again", { concurrency: true }, () => {
     assert.equal(healthy.arrived.length, 1);
   });
 
+  // More than pg-boss looks at in one go.
+  test("a new event does not wait behind hundreds that are sent again", async (context) => {
+    const app = await startApp(context, (response) => void setTimeout(() => response.end("ok"), 100));
+    const shop = await createShop(context, database.db, [app.url]);
+    const { projectId, id: sourceId } = shop.source;
+    await shop.db.execute(sql`
+      with saved as (
+        insert into events (project_id, source_id, source_kind, type, headers, body)
+        select ${projectId}, ${sourceId}, 'stripe', 'charge.succeeded', '{}', '{}' from generate_series(1, 700) returning id
+      )
+      insert into deliveries (event_id, app_id, app_name, state, attempts) select id, ${shop.apps[0]?.id}, 'App 1', 'failed', 1 from saved`);
+    await startReplay(shop.db, shop.queue, await readOwner(shop), { filter: {} });
+    await until(() => Promise.resolve(app.arrived.length > 0));
+
+    await inState(shop, await shop.receive(), "delivered");
+    assert.ok(app.arrived.length < 600, `${app.arrived.length} went first`);
+    await shop.changeApp(0, { isEnabled: false });
+  });
+
   test("one that fails again is retried from the beginning", async (context) => {
     const app = await startApp(context, refuse);
     const shop = await createShop(context, database.db, [app.url]);

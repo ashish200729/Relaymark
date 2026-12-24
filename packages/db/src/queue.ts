@@ -119,7 +119,8 @@ export function createQueue(db: Database, onError: OnError): Queue {
             id,
             data: { deliveryId },
             startAfter: startAt ?? undefined,
-            priority: isUrgent ? 1 : 0,
+            // What just arrived goes before what is tried again, however much that is.
+            priority: isUrgent ? 1 : isRetry ? -1 : 0,
             group: { id: appId, ...(isRetry && { tier: "retry" }) },
           }),
         );

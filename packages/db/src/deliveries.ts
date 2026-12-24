@@ -214,13 +214,18 @@ async function giveJobs(db: Database, queue: Queue, { which, isUrgent = false }:
         .limit(QUEUED_AT_ONCE)
         .for("update", { of: deliveries, skipLocked: true });
       if (without.length === 0) return 0;
+      // Asked again now that they are locked: another worker may have given one its
+      // job, and even started it, while this one was looking.
       const given = await tx
         .update(deliveries)
         .set({ jobId: sql`gen_random_uuid()` })
         .where(
-          inArray(
-            deliveries.id,
-            without.map(({ id }) => id),
+          and(
+            inArray(
+              deliveries.id,
+              without.map(({ id }) => id),
+            ),
+            sql`not ${isQueued(deliveries.jobId)}`,
           ),
         )
         .returning();
@@ -232,9 +237,9 @@ async function giveJobs(db: Database, queue: Queue, { which, isUrgent = false }:
             : [],
         ),
       );
-      return given.length;
+      total += given.length;
+      return without.length;
     });
-    total += found;
     if (found < QUEUED_AT_ONCE) return total;
   }
 }

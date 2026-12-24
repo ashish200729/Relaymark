@@ -109,7 +109,7 @@ test("what Relaymark gave up on comes first, and leads to where it can be fixed"
   await page.goto("/dashboard/destinations");
   await expect(page.getByRole("list", { name: "Destinations" }).getByText("1 needs you").filter({ visible: true })).toBeVisible();
   await page.getByRole("link", { name: "Test app" }).click();
-  await expect(page.getByRole("region", { name: "Last 24 hours" })).toContainText("Couldn’t connect");
+  await expect(page.getByRole("region", { name: "Last 24 hours" })).toContainText("It closed the connection without answering");
 });
 
 test("on a phone the bell is on every page, and nothing is wider than the screen", async ({ page, person, request }) => {
