@@ -11,13 +11,12 @@ function getWaitBefore(attempt: ShownAttempt, previous: ShownAttempt | undefined
   return formatDuration(Math.max(0, Date.parse(attempt.startedAt) - previousEnd));
 }
 
-type Look = "worked" | "failed" | "sending" | "planned";
+type Look = "worked" | "failed" | "sending";
 
 const looks: Record<Look, { label: string; icon: IconName; className: string }> = {
   worked: { label: "Worked", icon: "check", className: "bg-primary text-primary-foreground" },
   failed: { label: "Failed", icon: "close", className: "bg-attention-surface text-attention" },
   sending: { label: "On its way", icon: "send", className: "bg-muted text-soft-foreground" },
-  planned: { label: "Planned", icon: "clock", className: "border border-dashed border-control text-muted-foreground" },
 };
 
 function Mark({ look }: { look: Look }) {
@@ -68,26 +67,14 @@ function AttemptRow({ attempt, first, waited }: { attempt: ShownAttempt; first: 
   );
 }
 
-// Newest first: what happens next, then the latest answer, because that is what
-// someone fixing a problem looks for.
-export function AttemptHistory({ attempts, nextAttemptAt }: { attempts: ShownAttempt[]; nextAttemptAt?: string | null }) {
+// Newest first, because that is what someone fixing a problem looks for.
+export function AttemptHistory({ attempts }: { attempts: ShownAttempt[] }) {
   const [first] = attempts;
   if (!first) {
     return <p className="text-sm text-muted-foreground">Not tried yet.</p>;
   }
   return (
     <ol className="divide-y">
-      {nextAttemptAt && (
-        <li className={row}>
-          <Mark look="planned" />
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
-            <p className="text-muted-foreground">Try {attempts.length + 1} is planned</p>
-            <p className="text-ui text-muted-foreground">
-              <Time iso={nextAttemptAt} near={first.startedAt} />
-            </p>
-          </div>
-        </li>
-      )}
       {attempts
         .map((attempt, index) => (
           <AttemptRow attempt={attempt} first={first} key={attempt.number} waited={getWaitBefore(attempt, attempts[index - 1])} />

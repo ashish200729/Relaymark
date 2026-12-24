@@ -65,7 +65,7 @@ function EventList() {
   }, [replay]);
 
   function resend() {
-    setReplay({ id: "sample", at: "", total: selectedIds.size, waiting: selectedIds.size, delivered: 0, retrying: 0, needsYou: 0 });
+    setReplay({ id: "sample", at: "", total: selectedIds.size, waiting: selectedIds.size, delivered: 0, retrying: 0, needsYou: 0, nextAttemptAt: null, triesUntil: null });
     setSelectedIds(new Set());
   }
 
@@ -222,7 +222,7 @@ export function Events() {
       <div className="grid gap-10 lg:grid-cols-2">
         <Example title={`Tries for ${selected?.app ?? ""}`}>
           <div className="rounded-xl border bg-card px-4 py-1">
-            <AttemptHistory attempts={selected?.attempts ?? []} key={selectedId} nextAttemptAt={selected?.nextAttemptAt} />
+            <AttemptHistory attempts={selected?.attempts ?? []} key={selectedId} />
           </div>
         </Example>
         <Example title="Event data">

@@ -32,7 +32,10 @@ test("an outage is one incident, and an open page follows it until everything is
 
   await expect(headline(page)).toHaveText("Test app answered 500. 3 events have not arrived.");
   await expect(page.getByRole("main").getByRole("status").filter({ hasText: "Active" })).toBeVisible();
-  await expect(page.getByRole("img", { name: /Events that failed and events that arrived since/ })).toBeVisible();
+  await expect(page.getByRole("main")).toContainText(/Nothing needs you yet\. Next try at .+ Relaymark keeps trying until .+, and needs you only after that\./);
+  // It has nothing to say until something comes back.
+  const line = page.getByRole("img", { name: /Events that failed and events that arrived since/ });
+  await expect(line).toHaveCount(0);
   await expect(page.getByRole("region", { name: "What happened" })).toContainText("The first event it missed: Mug: 3 left");
   await expect(page.getByRole("region", { name: "What came back" })).toContainText("500 Internal Server Error");
   const events = page.getByRole("region", { name: "Affected events" });
@@ -42,6 +45,7 @@ test("an outage is one incident, and an open page follows it until everything is
   await expect(headline(page)).toHaveText("Test app answered 500. All 3 events have arrived since.", { timeout: 40_000 });
   await expect(page.getByRole("main").getByRole("status").filter({ hasText: "Resolved" })).toBeVisible();
   await expect(page.getByText("Nobody had to do anything.")).toBeVisible();
+  await expect(line).toBeVisible();
   await expect(page.getByRole("region", { name: "What happened" })).toContainText("The last event arrived");
   const saved = await readIncident(person);
   expect(saved).toMatchObject({ status: "resolved", affected: 3, recoveredAutomatically: 3, recoveredManually: 0, waiting: 0, needsYou: 0 });

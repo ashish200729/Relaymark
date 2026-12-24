@@ -1,6 +1,6 @@
 "use client";
 
-import type { DeliveryCounts, Destination, DestinationHealth, Overview as OverviewData } from "@relaymark/shared";
+import type { DeliveryCounts, DestinationHealth, Overview as OverviewData } from "@relaymark/shared";
 import { useRouter } from "next/navigation";
 import { EventTable } from "@/components/events/event-table";
 import { HealthTable } from "@/components/overview/destination-health";
@@ -55,16 +55,10 @@ const add = (destinations: DestinationHealth[]): DeliveryCounts => {
 
 const NOT_SENDING = "Relaymark is not sending anything right now. Everything that arrives is saved, and goes out as soon as it can send again.";
 
-// Why some deliveries have not arrived yet, and what happens next.
+// Why some deliveries have not arrived yet, although nothing went wrong.
 function WhatHoldsThemUp({ health }: { health: DestinationHealth[] }) {
   const { destinations } = useWorkspace();
-  const find = (isWanted: (destination: Destination, counts: DeliveryCounts) => boolean) =>
-    destinations.filter((destination) => health.some((each) => each.id === destination.id && isWanted(destination, each))).map(({ name }) => name);
-  const refusing = find((_, { retrying }) => retrying > 0);
-  const disabled = find(({ isEnabled }, { waiting }) => !isEnabled && waiting > 0);
-  if (refusing.length > 0) {
-    return `${formatNames(refusing, "destination")} did not accept everything. Relaymark keeps trying by itself.`;
-  }
+  const disabled = destinations.filter(({ id, isEnabled }) => !isEnabled && health.some((each) => each.id === id && each.waiting > 0)).map(({ name }) => name);
   if (disabled.length > 0) {
     return `${formatNames(disabled, "destination")} ${disabled.length === 1 ? "is" : "are"} disabled. What is meant for ${disabled.length === 1 ? "it" : "them"} is kept, and sent once you enable ${disabled.length === 1 ? "it" : "them"}.`;
   }
@@ -77,8 +71,12 @@ function State({ day, destinations: health, latest, isDelivering }: OverviewData
 
   // What is open counts however old it is. A quiet day does not make it go away.
   const { needsYou, retrying, waiting } = add(health);
+  const nameThose = (isWanted: (counts: DeliveryCounts) => boolean) =>
+    formatNames(
+      destinations.filter(({ id }) => health.some((each) => each.id === id && isWanted(each))).map(({ name }) => name),
+      "destination",
+    );
   if (needsYou > 0) {
-    const refusing = destinations.filter(({ id }) => health.some((each) => each.id === id && each.needsYou > 0)).map(({ name }) => name);
     return (
       <Intro
         actions={
@@ -88,12 +86,20 @@ function State({ day, destinations: health, latest, isDelivering }: OverviewData
         }
         title={`${formatCount(needsYou, "delivery", "deliveries")} ${needsYou === 1 ? "needs" : "need"} you.`}
       >
-        {formatNames(refusing, "destination")} did not accept {needsYou === 1 ? "it" : "them"}, although Relaymark kept trying. You can send{" "}
-        {needsYou === 1 ? "it" : "them"} again.{!isDelivering && ` ${NOT_SENDING}`}
+        {nameThose(({ needsYou: amount }) => amount > 0)} did not accept {needsYou === 1 ? "it" : "them"}, although Relaymark kept trying. Once that is fixed,
+        resend {needsYou === 1 ? "it" : "them"}.{!isDelivering && ` ${NOT_SENDING}`}
       </Intro>
     );
   }
-  const open = retrying + waiting;
+  // What is wrong comes first. When the next try is stands with each incident.
+  if (retrying > 0) {
+    return (
+      <Intro rest="Nothing needs you yet." title={`${nameThose((counts) => counts.retrying > 0)} did not accept ${formatCount(retrying, "delivery", "deliveries")}.`}>
+        {isDelivering ? "Everything is saved, and Relaymark keeps trying by itself." : NOT_SENDING}
+      </Intro>
+    );
+  }
+  const open = waiting;
   if (open > 0) {
     return (
       <Intro rest="Nothing needs you yet." title={`${formatCount(open, "delivery", "deliveries")} ${open === 1 ? "is" : "are"} on the way.`}>
@@ -165,17 +171,17 @@ export function Overview() {
         <Part
           end={
             <ButtonLink className="-mr-2.5" href="/dashboard/incidents" size="sm" variant="ghost">
-              {incidents.total > incidents.items.length ? `All ${formatCount(incidents.total, "active incident")}` : "All incidents"}
+              {incidents.total > incidents.items.length ? `All ${formatCount(incidents.total, "open incident")}` : "All incidents"}
             </ButtonLink>
           }
-          title="Active incidents"
+          title="Open incidents"
         >
           <OpenIncidents items={incidents.items} />
         </Part>
       )}
       {hasEvents && (
         <Part
-          end={<p className="text-ui text-muted-foreground">Each counts once, by its most urgent delivery.</p>}
+          end={<p className="text-ui text-muted-foreground">An event that goes to two apps is two deliveries, and counts once here.</p>}
           title="Events in 24 hours"
         >
           <Activity day={day} />

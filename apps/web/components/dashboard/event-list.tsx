@@ -61,7 +61,7 @@ function useAddress() {
 const filters: ["all" | EventFilter, string][] = [
   ["all", "All"],
   ["needs-you", "Needs you"],
-  ["waiting", "Waiting"],
+  ["waiting", "On the way"],
   ["delivered", "Delivered"],
   ["not-sent", "Not sent"],
 ];

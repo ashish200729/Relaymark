@@ -45,7 +45,7 @@ function Nothing({ title, children }: { title: string; children: ReactNode }) {
 
 type Resend = (delivery: Delivery) => Promise<RequestFailure | undefined>;
 
-const resendWords: Partial<Record<Delivery["status"], string>> = { "needs-you": "Resend", retrying: "Try now" };
+const canResend = ({ status, isPaused }: Delivery) => !isPaused && (status === "needs-you" || status === "retrying");
 
 function DeliveryBlock({ delivery, onResend }: { delivery: Delivery; onResend?: Resend }) {
   const { label, className } = delivery.isPaused ? { label: "Paused", className: "text-muted-foreground" } : statusWords[delivery.status];
@@ -58,7 +58,6 @@ function DeliveryBlock({ delivery, onResend }: { delivery: Delivery; onResend?: 
   // button stays busy.
   const [sent, setSent] = useState<{ status: string; tries: number }>();
   const isSent = sent?.status === delivery.status && sent.tries === delivery.attempts.length;
-  const resendWord = delivery.isPaused ? undefined : resendWords[delivery.status];
 
   async function resend(send: Resend) {
     if (!(await submit(() => send(delivery)))) return;
@@ -77,19 +76,19 @@ function DeliveryBlock({ delivery, onResend }: { delivery: Delivery; onResend?: 
           </p>
           <p className="text-muted-foreground">{describeDelivery(delivery)}</p>
         </div>
-        {onResend && resendWord && (
+        {onResend && canResend(delivery) && (
           <Button
-            aria-label={`${resendWord}: ${delivery.app}`}
+            aria-label={`Resend: ${delivery.app}`}
             busyLabel="Sending…"
             onClick={() => void resend(onResend)}
             size="sm"
             state={state === "busy" || isSent ? "busy" : "idle"}
           >
-            {resendWord}
+            Resend
           </Button>
         )}
       </div>
-      {resendWord && (
+      {canResend(delivery) && (
         <div className={cx("px-4", failure && "-mt-2 pb-4")}>
           <FailureAlert failure={failure} />
         </div>
@@ -105,7 +104,7 @@ function DeliveryBlock({ delivery, onResend }: { delivery: Delivery; onResend?: 
             {delivery.attempts.length === 1 ? "The first try" : `All ${delivery.attempts.length} tries`}
           </summary>
           <div className="px-4 pb-1">
-            <AttemptHistory attempts={delivery.attempts} nextAttemptAt={delivery.nextAttemptAt} />
+            <AttemptHistory attempts={delivery.attempts} />
           </div>
         </details>
       )}
