@@ -3,8 +3,11 @@ import type { ErrorCode } from "@relaymark/shared";
 const statusCodes: Record<ErrorCode, number> = {
   "invalid-request": 400,
   "wrong-credentials": 401,
+  "bad-signature": 401,
   "not-signed-in": 401,
   forbidden: 403,
+  "source-disabled": 403,
+  "secret-missing": 403,
   "not-found": 404,
   "email-taken": 409,
   "limit-reached": 409,

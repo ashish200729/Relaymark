@@ -49,11 +49,6 @@ export function setupRoutes(app: FastifyInstance, { auth, setup, webUrl }: Setup
     return setup.setSecret(userId, parse(paramsSchema, request.params).id, parse(secretSchema, request.body).secret);
   });
 
-  app.post("/api/setup/sources/:id/check", options, async (request) => {
-    const userId = await requireUserId(request);
-    return setup.checkSource(userId, parse(paramsSchema, request.params).id);
-  });
-
   app.put("/api/setup/app", options, async (request) => {
     const userId = await requireUserId(request);
     return setup.setApp(userId, parse(appSchema, request.body));

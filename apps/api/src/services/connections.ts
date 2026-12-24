@@ -27,7 +27,7 @@ import { answerAsTestApp } from "../demo/test-app.ts";
 import { RequestError } from "../lib/request-error.ts";
 import type { SecretBox } from "./secret-box.ts";
 import type { SendEvent } from "./send-event.ts";
-import { describeSource, lockSecret, sortSources } from "./sources.ts";
+import { describeSource, replaceSecret, sortSources } from "./sources.ts";
 
 const TEST_LIMIT = { max: 20, windowSeconds: 60 };
 
@@ -98,9 +98,8 @@ export function createConnectionsService({ db, webUrl, secretBox, sendEvent }: C
     ): Promise<Connections> {
       const source = (await read(ownerId)).sources.find(({ id }) => id === sourceId);
       if (!source) throw noSource();
-      // A new secret has not been proved to work yet.
-      const locked = secret === undefined ? {} : { secret: lockSecret(secretBox, source, secret), connectedAt: null };
-      if (!(await updateSource(db, ownerId, sourceId, { ...changes, ...locked }))) throw noSource();
+      const replaced = secret === undefined ? {} : replaceSecret(secretBox, source, secret);
+      if (!(await updateSource(db, ownerId, sourceId, { ...changes, ...replaced }))) throw noSource();
       return read(ownerId);
     },
 

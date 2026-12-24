@@ -1,0 +1,108 @@
+import {
+  countEvents,
+  listEvents,
+  readDay,
+  readEvent,
+  readLatest,
+  type Database,
+  type EventQuery,
+  type EventRow,
+} from "@relaymark/db";
+import {
+  DAY_COLUMNS,
+  EVENTS_PER_PAGE,
+  OUTCOMES,
+  type Attempt,
+  type EventDetails,
+  type EventPage,
+  type OutcomeCounts,
+  type Overview,
+  type SavedEvent,
+} from "@relaymark/shared";
+import { RequestError } from "../lib/request-error.ts";
+import { getHeadersToShow } from "./event-headers.ts";
+
+// More than anyone reads on a page. The whole event stays saved.
+const MAX_SHOWN_BYTES = 512 * 1024;
+const LATEST = 6;
+
+const kindNames = { stripe: "Stripe", shopify: "Shopify", github: "GitHub", custom: "Custom" };
+
+const describeEvent = ({ sourceName, receivedAt, deliveries, ...event }: EventRow): SavedEvent => ({
+  ...event,
+  source: sourceName ?? kindNames[event.kind],
+  receivedAt: receivedAt.toISOString(),
+  deliveries: deliveries.map(({ id, destinationId, app, status }) => ({ id, destinationId, app, status })),
+});
+
+type AttemptRow = NonNullable<Awaited<ReturnType<typeof readEvent>>>["deliveries"][number]["attempts"][number];
+
+const describeAttempt = ({ number, startedAt, durationMs, responseStatus, responseBody, error }: AttemptRow): Attempt => ({
+  number,
+  startedAt: startedAt.toISOString(),
+  durationMs,
+  result:
+    responseStatus === null
+      ? { kind: "no-response", reason: error ?? "No answer" }
+      : { kind: "response", status: responseStatus, body: responseBody ?? "" },
+});
+
+const noOutcomes = () => Object.fromEntries(OUTCOMES.map((outcome) => [outcome, 0])) as OutcomeCounts;
+
+// Reading what was received. Everything here belongs to the person who asks.
+export function createEventsService({ db }: { db: Database }) {
+  return {
+    async list(ownerId: string, query: Omit<EventQuery, "limit">): Promise<EventPage> {
+      const [page, counts] = await Promise.all([
+        listEvents(db, ownerId, { ...query, limit: EVENTS_PER_PAGE }),
+        countEvents(db, ownerId, { ...query, limit: EVENTS_PER_PAGE }),
+      ]);
+      return { events: page.events.map(describeEvent), hasMore: page.hasMore, counts };
+    },
+
+    async read(ownerId: string, eventId: string): Promise<EventDetails> {
+      const event = await readEvent(db, ownerId, eventId, MAX_SHOWN_BYTES);
+      if (!event) throw new RequestError("not-found", "This event does not exist.");
+      const { body, bodyBytes, headers, externalId, related, deliveries, ...row } = event;
+      const sent = describeEvent({ ...row, deliveries });
+      return {
+        ...sent,
+        externalId,
+        headers: getHeadersToShow(headers),
+        payload: body.toString("utf8"),
+        payloadBytes: bodyBytes,
+        deliveries: sent.deliveries.map((delivery, index) => ({
+          ...delivery,
+          attempts: (deliveries[index]?.attempts ?? []).map(describeAttempt),
+        })),
+        related: related.map(describeEvent),
+      };
+    },
+
+    async readOverview(ownerId: string): Promise<Overview> {
+      const [{ endsAt, counts, destinations }, latest] = await Promise.all([
+        readDay(db, ownerId, new Date()),
+        readLatest(db, ownerId, LATEST),
+      ]);
+      const columns = Array.from({ length: DAY_COLUMNS }, noOutcomes);
+      const bySource = new Map<string, number>();
+      for (const { sourceId, column, outcome, amount } of counts) {
+        // The clock of the database may be a moment ahead of ours.
+        const at = columns[Math.min(column, DAY_COLUMNS - 1)];
+        if (at) at[outcome] += amount;
+        if (sourceId) bySource.set(sourceId, (bySource.get(sourceId) ?? 0) + amount);
+      }
+      return {
+        day: {
+          endsAt: endsAt.toISOString(),
+          columns,
+          sources: [...bySource].map(([id, events]) => ({ id, events })),
+          destinations,
+        },
+        latest: latest.map(describeEvent),
+      };
+    },
+  };
+}
+
+export type EventsService = ReturnType<typeof createEventsService>;

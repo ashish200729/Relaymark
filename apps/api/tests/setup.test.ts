@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { createTestDatabase } from "@relaymark/db/testing";
+import { makeSampleRequest } from "../src/demo/sample-request.ts";
 import { createSecretBox } from "../src/services/secret-box.ts";
 import { buildTestApp } from "./build-test-app.ts";
 import { assertRefused, createPerson, type Person } from "./person.ts";
+import { assertAccepted, sendEventTo } from "./send-event-to.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let app: ReturnType<typeof buildTestApp>;
@@ -92,24 +94,25 @@ test("a tab that was opened earlier cannot remove a source it never showed", asy
   assert.equal((await findSource(person, "stripe")).address, address);
 });
 
-test("a source is connected only after its secret is saved and checked", async () => {
+test("a source is connected only once an event proves its secret", async () => {
   const person = await newPerson();
   await person.save("PUT", "project", { name: "Juniper Goods" });
   await person.save("PATCH", "sources", { add: ["stripe", "custom"], remove: [] });
   const stripe = await findSource(person, "stripe");
   const custom = await findSource(person, "custom");
 
-  await assertRefused(person.send("POST", `sources/${stripe.id}/check`), 400);
   await assertRefused(person.send("PUT", `sources/${stripe.id}/secret`, { secret: "an API key by mistake" }), 400);
   await assertRefused(person.send("PUT", `sources/${custom.id}/secret`, { secret: "whsec_made_up" }), 400);
 
   await person.save("PUT", `sources/${stripe.id}/secret`, { secret: " whsec_made_up " });
-  await person.save("POST", `sources/${stripe.id}/check`);
-  await person.save("POST", `sources/${custom.id}/check`);
-  assert.ok((await person.read()).sources.every(({ isConnected }) => isConnected));
+  assert.equal((await findSource(person, "stripe")).isConnected, false);
+
+  const payment = { kind: "stripe", type: "invoice.paid", body: { id: "evt_1", type: "invoice.paid" } } as const;
+  await assertAccepted(sendEventTo(app, stripe.address, makeSampleRequest(payment, "whsec_made_up")));
+  assert.equal((await findSource(person, "stripe")).isConnected, true);
 
   await person.save("PUT", `sources/${stripe.id}/secret`, { secret: "whsec_another" });
-  assert.equal((await findSource(person, "stripe")).isConnected, false, "a new secret has to be checked again");
+  assert.equal((await findSource(person, "stripe")).isConnected, false, "a new secret has not been proved");
 });
 
 test("a custom source can be named, and the others cannot", async () => {
@@ -154,7 +157,6 @@ test("nobody can see or change someone else's project", async () => {
   assert.deepEqual((await other.read()).sources, []);
   await assertRefused(other.send("PUT", `sources/${id}/secret`, { secret: "whsec_theirs" }), 404);
   await assertRefused(other.send("PUT", `sources/${id}/name`, { name: "Theirs" }), 404);
-  await assertRefused(other.send("POST", `sources/${id}/check`), 404);
   assert.equal((await findSource(riya, "stripe")).hasSecret, false);
 });
 
@@ -176,7 +178,6 @@ test("details that cannot work are refused", async () => {
   for (const add of [["paypal"], "stripe", undefined]) {
     await assertRefused(person.send("PATCH", "sources", { add, remove: [] }), 400);
   }
-  await assertRefused(person.send("POST", "sources/not-an-id/check"), 400);
 
   const urls = [
     "",

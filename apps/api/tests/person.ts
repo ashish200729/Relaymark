@@ -28,6 +28,14 @@ export async function createPerson(app: ReturnType<typeof buildTestApp>) {
     return response.json<Answer>();
   }
 
+  // A path below /api, for a request that only reads.
+  const get = (path: string) => app.inject({ url: `/api/${path}`, headers: { cookie } });
+  async function load<Answer>(path: string): Promise<Answer> {
+    const response = await get(path);
+    assert.equal(response.statusCode, 200, response.body);
+    return response.json<Answer>();
+  }
+
   const send = (method: Method, path: string, body?: object, headers?: object) => request(method, `setup/${path}`, body, headers);
   const save = (method: Method, path: string, body?: object) => change<Setup>(method, `setup/${path}`, body);
   const read = async () => (await app.inject({ url: "/api/setup", headers: { cookie } })).json<Setup>();
@@ -39,7 +47,7 @@ export async function createPerson(app: ReturnType<typeof buildTestApp>) {
     await save("PATCH", "sources", { add: kinds, remove: [] });
     await save("PUT", "app", { name: "Shop app", url: "https://shop.example.com/webhooks" });
   }
-  return { request, change, send, save, read, readStep, readConnections, finishSetup };
+  return { request, change, get, load, send, save, read, readStep, readConnections, finishSetup };
 }
 
 export type Person = Awaited<ReturnType<typeof createPerson>>;

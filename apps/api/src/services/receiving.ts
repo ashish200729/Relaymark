@@ -1,0 +1,67 @@
+import type { IncomingHttpHeaders } from "node:http";
+import { findSourceByToken, noteRefusal, saveEvent, type Database, type SourceRow } from "@relaymark/db";
+import type { Received, RefusalReason, SourceKind } from "@relaymark/shared";
+import type { FastifyBaseLogger } from "fastify";
+import { RequestError } from "../lib/request-error.ts";
+import { describeEvent, type Description } from "./describe-event.ts";
+import { getHeadersToSave } from "./event-headers.ts";
+import { readEvent } from "./read-event.ts";
+import type { SecretBox } from "./secret-box.ts";
+import { isSignedBy } from "./signatures.ts";
+
+const TOKEN = /^[\w-]{32}$/;
+
+export interface ReceivingOptions {
+  db: Database;
+  secretBox: SecretBox;
+  log: FastifyBaseLogger;
+}
+
+// Takes events from other services and saves them. It needs only the database:
+// not the worker, and not the apps the events go to.
+export function createReceivingService({ db, secretBox, log }: ReceivingOptions) {
+  // Words are a help, not part of the event. A mistake in ours must not cost one.
+  function describe(kind: SourceKind, type: string, payload: unknown): Description {
+    try {
+      return describeEvent(kind, type, payload);
+    } catch (error) {
+      log.error({ err: error, type }, "event not described");
+      return { summary: null, customer: null, reference: null };
+    }
+  }
+
+  return {
+    // Who an address belongs to, if it takes events right now.
+    async findSource(token: string): Promise<SourceRow> {
+      const source = TOKEN.test(token) ? await findSourceByToken(db, token) : undefined;
+      if (!source) throw new RequestError("not-found", "This address does not exist.");
+      if (!source.isEnabled) throw new RequestError("source-disabled", "This source is disabled in Relaymark.");
+      return source;
+    },
+
+    // Returns only once the event is safe in the database.
+    async receive(source: SourceRow, headers: IncomingHttpHeaders, body: Buffer): Promise<Received> {
+      const { id, kind, secret } = source;
+      if (kind !== "custom") {
+        // Without the secret there is no telling who sent it. The service will try again.
+        if (secret === null) throw new RequestError("secret-missing", "Save the signing secret of this source in Relaymark first.");
+        if (!isSignedBy(kind, { secret: secretBox.open(secret, id), headers, body, now: new Date() })) {
+          throw new RequestError("bad-signature", "The signature does not match, or is too old.");
+        }
+      }
+      const { payload, ...event } = readEvent(kind, headers, body);
+      const { id: eventId, isDuplicate } = await saveEvent(db, source, {
+        ...event,
+        ...describe(kind, event.type, payload),
+        headers: getHeadersToSave(headers),
+        body,
+      });
+      return { id: eventId, duplicate: isDuplicate };
+    },
+
+    noteRefusal: (source: SourceRow, reason: RefusalReason) =>
+      noteRefusal(db, source, { at: new Date().toISOString(), reason }),
+  };
+}
+
+export type ReceivingService = ReturnType<typeof createReceivingService>;

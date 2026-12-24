@@ -7,11 +7,10 @@ import {
   type Database,
   type SourceChanges,
 } from "@relaymark/db";
-import { needsSecret, SOURCE_KINDS, type App, type Setup } from "@relaymark/shared";
-import { receiveSampleEvent } from "../demo/sample-check.ts";
+import { SOURCE_KINDS, type App, type Setup } from "@relaymark/shared";
 import { RequestError } from "../lib/request-error.ts";
 import type { SecretBox } from "./secret-box.ts";
-import { describeSource, lockSecret } from "./sources.ts";
+import { describeSource, replaceSecret } from "./sources.ts";
 
 const outOfOrder = () => new RequestError("not-found", "This step of setup is not open.");
 const noSource = () => new RequestError("not-found", "This source does not exist.");
@@ -63,20 +62,10 @@ export function createSetupService({ db, webUrl, secretBox }: SetupOptions) {
       return read(ownerId);
     },
 
-    // A new secret has not been proved to work, so the source has to be checked again.
     async setSecret(ownerId: string, sourceId: string, secret: string): Promise<Setup> {
       const { kind } = await findSource(ownerId, sourceId);
-      const locked = lockSecret(secretBox, { id: sourceId, kind }, secret);
-      if (!(await updateSource(db, ownerId, sourceId, { secret: locked, connectedAt: null }))) throw noSource();
-      return read(ownerId);
-    },
-
-    async checkSource(ownerId: string, sourceId: string): Promise<Setup> {
-      const { kind, hasSecret } = await findSource(ownerId, sourceId);
-      if (needsSecret(kind) && !hasSecret) throw new RequestError("invalid-request", "Save the signing secret first.");
-
-      const { receivedAt } = await receiveSampleEvent();
-      if (!(await updateSource(db, ownerId, sourceId, { connectedAt: receivedAt }))) throw noSource();
+      const replaced = replaceSecret(secretBox, { id: sourceId, kind }, secret);
+      if (!(await updateSource(db, ownerId, sourceId, replaced))) throw noSource();
       return read(ownerId);
     },
 

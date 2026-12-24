@@ -3,10 +3,14 @@ import Fastify from "fastify";
 import { handleErrors } from "./plugins/errors.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { connectionRoutes } from "./routes/connections.ts";
+import { eventRoutes } from "./routes/events.ts";
 import { healthRoutes } from "./routes/health.ts";
+import { receivingRoutes } from "./routes/receiving.ts";
 import { setupRoutes } from "./routes/setup.ts";
 import { createAuth, type AuthOptions } from "./services/auth.ts";
 import { createConnectionsService } from "./services/connections.ts";
+import { createEventsService } from "./services/events.ts";
+import { createReceivingService } from "./services/receiving.ts";
 import { createSecretBox } from "./services/secret-box.ts";
 import type { SendEvent } from "./services/send-event.ts";
 import { createSetupService } from "./services/setup.ts";
@@ -19,9 +23,16 @@ export interface AppOptions extends Omit<AuthOptions, "log"> {
   logLevel?: string;
 }
 
+// The address of a source is a secret, so it stays out of the log.
+const describeRequest = ({ method, url, ip }: { method: string; url: string; ip: string }) => ({
+  method,
+  url: url.replace(/^\/in\/[^/?]+/, "/in/[private]"),
+  remoteAddress: ip,
+});
+
 export function buildApp({ webSecret, secretsKey, sendEvent, logLevel, ...authOptions }: AppOptions) {
   const app = Fastify({
-    logger: logLevel ? { level: logLevel, serializers: { err: describeError } } : false,
+    logger: logLevel ? { level: logLevel, serializers: { err: describeError, req: describeRequest } } : false,
   });
   const { db, webUrl } = authOptions;
   const auth = createAuth({ ...authOptions, log: app.log });
@@ -34,5 +45,7 @@ export function buildApp({ webSecret, secretsKey, sendEvent, logLevel, ...authOp
   app.register(authRoutes, { auth, setup, webSecret });
   app.register(setupRoutes, { auth, setup, webUrl });
   app.register(connectionRoutes, { auth, connections, webUrl });
+  app.register(eventRoutes, { auth, events: createEventsService({ db }), webUrl });
+  app.register(receivingRoutes, { receiving: createReceivingService({ db, secretBox, log: app.log }) });
   return app;
 }
