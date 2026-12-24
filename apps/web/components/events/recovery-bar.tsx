@@ -6,18 +6,30 @@ import { IconButton } from "@/components/ui/button";
 import { Icon, RelayDot } from "@/components/ui/icon";
 import { cx } from "@/lib/cx";
 import { formatNumber } from "@/lib/format";
+import { NextTries } from "./next-tries";
 
 // The bottom of the page, whatever scrolls behind it.
 export const barPlace = "pointer-events-none fixed inset-x-4 bottom-4 z-20 lg:absolute";
 
 // How far a replay is. What failed again is not hidden behind the good news.
-export function describeReplay({ total, waiting, delivered, retrying, needsYou }: Replay): string {
+export function describeReplay({ total, waiting, delivered, retrying, needsYou, ...tries }: Replay): ReactNode {
   const failed = retrying + needsYou;
   if (delivered === total) return total === 1 ? "It arrived" : `All ${formatNumber(total)} arrived`;
   if (total === 1 && waiting > 0) return "On its way";
-  const soFar = total === 1 ? "It failed again" : `${formatNumber(delivered)} of ${formatNumber(total)} arrived${failed > 0 ? `, ${formatNumber(failed)} failed again` : ""}`;
+  const soFar =
+    total === 1
+      ? "It failed again"
+      : failed === total
+        ? `All ${formatNumber(total)} failed again`
+        : `${formatNumber(delivered)} of ${formatNumber(total)} arrived${failed > 0 ? `, ${formatNumber(failed)} failed again` : ""}`;
   if (waiting > 0 || failed === 0) return soFar;
-  if (needsYou === 0) return `${soFar}. Relaymark keeps trying.`;
+  if (needsYou === 0) {
+    return (
+      <>
+        {soFar}. <NextTries {...tries} />
+      </>
+    );
+  }
   return `${soFar}. ${total === 1 ? "It" : formatNumber(needsYou)} ${needsYou === 1 ? "needs" : "need"} you.`;
 }
 

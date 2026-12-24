@@ -3,10 +3,11 @@
 import type { ReplayPreview, ReplaySelection } from "@relaymark/shared";
 import { useState } from "react";
 import { useSubmit } from "@/components/dashboard/use-save";
+import { useWorkspace } from "@/components/dashboard/workspace/workspace";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { FailureAlert } from "@/components/ui/failure-alert";
-import { formatCount, formatNumber } from "@/lib/format";
+import { formatCount, formatHours, formatNumber } from "@/lib/format";
 import type { RequestFailure } from "@/lib/send-request";
 
 export interface Question {
@@ -39,8 +40,12 @@ export function ResendDialog({ question, onSend, onClose }: ResendDialogProps) {
   const [last, setLast] = useState(question);
   if (question && question !== last) setLast(question);
   const { state, failure, submit, reset } = useSubmit();
+  const { destinations: all } = useWorkspace();
   if (!last) return null;
   const { deliveries, events, destinations, disabled } = last.preview;
+  const times = new Set(all.filter(({ id }) => destinations.some((each) => each.id === id)).map(({ retryHours }) => retryHours));
+  const [hours] = times;
+  const howLong = hours && times.size === 1 ? formatHours(hours) : "as long as its destination is set to";
 
   async function confirm() {
     if (!question || !(await submit(() => onSend(question.selection)))) return;
@@ -86,7 +91,7 @@ export function ResendDialog({ question, onSend, onClose }: ResendDialogProps) {
     >
       <p className="text-sm text-pretty text-soft-foreground">
         {deliveries === 1 ? "It belongs" : "They belong"} to {formatCount(events, "event")}. {deliveries === 1 ? "It goes" : "They go"} out now, a few
-        at a time, and what fails again is retried as usual. What already arrived is left alone.
+        at a time. What already arrived is left alone. If one fails again, Relaymark keeps trying for {howLong}, and needs you only after that.
       </p>
       <ul className="mt-4 max-h-60 scroll-fade overflow-y-auto rounded-xl border text-sm">
         {destinations.map(({ id, name, deliveries: amount }) => (

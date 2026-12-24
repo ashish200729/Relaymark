@@ -47,7 +47,7 @@ function Reason({ children }: { children: string }) {
 }
 
 // One destination: what stopped it, what to do, and the way to send everything.
-function Group({ group, onSent }: { group: AttentionGroup; onSent: () => void }) {
+function Group({ group, isOnly, onSent }: { group: AttentionGroup; isOnly: boolean; onSent: () => void }) {
   const { destinationId, destination, isDestinationEnabled, deliveries, reasons, incidentIds } = group;
   const [incidentId] = incidentIds;
   const [main] = reasons;
@@ -82,7 +82,8 @@ function Group({ group, onSent }: { group: AttentionGroup; onSent: () => void })
             aria-label={`Resend ${countDeliveries(deliveries)} to ${destination}`}
             onSent={onSent}
             selection={{ filter: { destinationId, status: "needs-you" } }}
-            size="sm"
+            size={isOnly ? undefined : "sm"}
+            variant={isOnly ? "primary" : undefined}
           >
             Resend {formatNumber(deliveries)}
           </ResendButton>
@@ -135,18 +136,18 @@ function Item({ item, onOpen, onSent }: ItemProps) {
         </div>
       </div>
       <div className="min-w-0 @max-3xl:col-start-1 @max-3xl:pl-6">
-        <Reason>{result ? describeResult(result) : "No answer was saved"}</Reason>
+        <p className="text-ui wrap-anywhere text-soft-foreground">{result ? describeResult(result) : "No answer was saved"}</p>
         <p className="text-xs/5 text-muted-foreground">
           {destination}, {formatCount(attempts, "try", "tries")}
           <span className="@3xl:hidden">
-            , last at <Time iso={lastAttemptAt ?? receivedAt} isShort withDate="if-not-today" />
+            , last <Time iso={lastAttemptAt ?? receivedAt} isShort withDate="if-not-today" />
           </span>
         </p>
       </div>
       <p className="text-ui text-muted-foreground @max-3xl:hidden">
         {lastAttemptAt && (
           <>
-            Last at <Time iso={lastAttemptAt} isShort withDate="if-not-today" />
+            Last try <Time iso={lastAttemptAt} isShort withDate="if-not-today" />
           </>
         )}
       </p>
@@ -216,13 +217,12 @@ export function NeedsYou() {
             }
             title={`${countDeliveries(total)} ${total === 1 ? "needs" : "need"} you.`}
           >
-            Relaymark kept trying for as long as each destination is set to, then stopped. Every event is saved, so nothing is lost: fix what
-            stopped it, then resend.
+            Relaymark kept trying, and has stopped. Nothing is lost, because every event is saved. Fix what stopped {total === 1 ? "it" : "them"}, then resend.
           </Intro>
-          <Part title={groups.length === 1 ? "What stopped it" : "What stopped them"}>
+          <Part title={total === 1 ? "What stopped it" : "What stopped them"}>
             <ul className={panel}>
               {groups.map((group) => (
-                <Group group={group} key={group.destinationId} onSent={retry} />
+                <Group group={group} isOnly={groups.length === 1} key={group.destinationId} onSent={retry} />
               ))}
             </ul>
           </Part>

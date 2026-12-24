@@ -65,7 +65,7 @@ export function NotificationPanel({ id, data, failure, isNew, onToggle, onRetry,
         {!data && (failure ? <LoadFailure failure={failure} onRetry={onRetry} /> : <div className="p-3"><RowsSkeleton label="Loading notifications" rows={3} /></div>)}
         {data?.items.length === 0 && (
           <EmptyState title="No notifications yet">
-            You hear about it here when a destination stops accepting events, when Relaymark gives up on a delivery, and when everything arrived after all.
+            You hear about it here when a destination stops accepting events, when Relaymark stops trying, and when everything arrived after all.
           </EmptyState>
         )}
         {data && data.items.length > 0 && <NotificationList isNew={isNew} items={data.items} onFollow={close} />}

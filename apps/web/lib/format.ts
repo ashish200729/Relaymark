@@ -23,6 +23,8 @@ export function formatDuration(ms: number): string {
   return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
 }
 
+export const formatHours = (hours: number) => (hours < 24 ? formatCount(hours, "hour") : formatCount(hours / 24, "day"));
+
 export function formatWait(seconds: number): string {
   return seconds < 60 ? formatCount(seconds, "second") : formatCount(Math.ceil(seconds / 60), "minute");
 }
