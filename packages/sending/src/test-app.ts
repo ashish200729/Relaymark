@@ -1,19 +1,11 @@
-import { setTimeout as wait } from "node:timers/promises";
-import type { AttemptResult, TestAppBehaviour } from "@relaymark/shared";
+import { createSendEvent, type Outgoing, type Sent } from "./send-event.ts";
 
-const SLOW_MS = 7_000;
+export type SendToTestApp = (appId: string, event: Outgoing) => Promise<Sent>;
 
-const answers: Record<TestAppBehaviour, AttemptResult> = {
-  works: { kind: "response", status: 200, body: '{"received":true}' },
-  slow: { kind: "response", status: 200, body: '{"received":true}' },
-  fails: { kind: "response", status: 500, body: '{"error":"This test app is set to fail."}' },
-  offline: { kind: "no-response", reason: "Couldn’t connect" },
-};
-
-// The receiving app for someone who has no server. It answers the way they
-// chose, so each kind of failure can be seen without breaking anything.
-export async function answerAsTestApp(behaviour: TestAppBehaviour): Promise<{ durationMs: number; result: AttemptResult }> {
-  const startedAt = performance.now();
-  if (behaviour === "slow") await wait(SLOW_MS);
-  return { durationMs: Math.round(performance.now() - startedAt), result: answers[behaviour] };
+// Sends to our own test app, which is part of the API and may well be on a private
+// network. That is allowed here only because we build the whole address ourselves:
+// one that a person typed must never come this way.
+export function createSendToTestApp(getApiUrl: () => string): SendToTestApp {
+  const send = createSendEvent({ isAllowed: () => true });
+  return (appId, event) => send(new URL(`/test-app/${appId}`, getApiUrl()).href, event);
 }

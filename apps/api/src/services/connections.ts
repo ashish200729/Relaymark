@@ -12,7 +12,7 @@ import {
   type AppRow,
   type Database,
 } from "@relaymark/db";
-import { answerAsTestApp, type SecretBox, type SendEvent } from "@relaymark/sending";
+import type { SecretBox, SendEvent, SendToTestApp } from "@relaymark/sending";
 import {
   MAX_DESTINATIONS,
   MAX_SOURCES,
@@ -48,11 +48,12 @@ interface ConnectionsOptions {
   webUrl: string;
   secretBox: SecretBox;
   sendEvent: SendEvent;
+  sendToTestApp: SendToTestApp;
 }
 
 // The sources and destinations of a project, and which goes to which. Every
 // change returns all of them, so the web app always shows what was really saved.
-export function createConnectionsService({ db, webUrl, secretBox, sendEvent }: ConnectionsOptions) {
+export function createConnectionsService({ db, webUrl, secretBox, sendEvent, sendToTestApp }: ConnectionsOptions) {
   async function read(ownerId: string): Promise<Connections> {
     const { sources, apps, routes } = await readConnections(db, ownerId);
     return {
@@ -154,7 +155,7 @@ export function createConnectionsService({ db, webUrl, secretBox, sendEvent }: C
       const at = new Date().toISOString();
       const event = { type: "relaymark.test", sentAt: at, message: "A test from Relaymark. Nothing happened, so there is nothing to do." };
       const outgoing = { headers: { "content-type": "application/json" }, body: Buffer.from(JSON.stringify(event)) };
-      const sent = app.url === null ? await answerAsTestApp(app.behaviour) : await sendEvent(app.url, outgoing);
+      const sent = app.url === null ? await sendToTestApp(app.id, outgoing) : await sendEvent(app.url, outgoing);
       const test = { at, durationMs: sent.durationMs, result: sent.result };
       await saveTest(db, app, test);
       return test;

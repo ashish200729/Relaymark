@@ -90,7 +90,7 @@ export interface StartedAttempt {
   number: number;
   event: EventToSend;
   // Read again each time, because the address may have been corrected.
-  app: Pick<typeof apps.$inferSelect, "id" | "url" | "behaviour">;
+  app: Pick<typeof apps.$inferSelect, "id" | "url">;
 }
 
 // Saves that an attempt begins, and returns what to send. Returns nothing when
