@@ -33,7 +33,7 @@ function Mark({ look }: { look: Look }) {
 const row = "grid grid-cols-[1.5rem_1fr] gap-x-2.5 py-3";
 
 function AttemptRow({ attempt, first, waited }: { attempt: ShownAttempt; first: ShownAttempt; waited: string | undefined }) {
-  const { number, startedAt, durationMs, result } = attempt;
+  const { number, startedAt, durationMs, result, isManual } = attempt;
   const body = result?.kind === "response" ? result.body : "";
 
   return (
@@ -48,8 +48,9 @@ function AttemptRow({ attempt, first, waited }: { attempt: ShownAttempt; first: 
         </div>
         <p className="text-ui text-muted-foreground tabular-nums">
           Try {number}
+          {isManual && ", resent by hand"}
           {durationMs !== null && `, took ${formatDuration(durationMs)}`}
-          {waited && `, after waiting ${waited}`}
+          {waited && !isManual && `, after waiting ${waited}`}
         </p>
         {body && (
           <details className="group mt-1.5">

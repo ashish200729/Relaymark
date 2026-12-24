@@ -1,7 +1,7 @@
 "use client";
 
 import type { SourceKind } from "@relaymark/shared";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { AttemptHistory } from "@/components/events/attempt-history";
 import { describeDelivery } from "@/components/events/delivery-path";
 import { EventTable } from "@/components/events/event-table";
@@ -13,11 +13,14 @@ import type { Delivery, EventSummary, WebhookEvent } from "@/components/events/t
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DetailsList } from "@/components/ui/details-list";
+import { FailureAlert } from "@/components/ui/failure-alert";
 import { Icon } from "@/components/ui/icon";
 import { Segmented } from "@/components/ui/segmented";
 import { Time } from "@/components/ui/time";
 import { cx } from "@/lib/cx";
+import type { RequestFailure } from "@/lib/send-request";
 import { panel } from "./intro";
+import { useSubmit } from "./use-save";
 
 function Block({ title, end, children }: { title: string; end?: ReactNode; children: ReactNode }) {
   return (
@@ -40,14 +43,32 @@ function Nothing({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function DeliveryBlock({ delivery, onResend }: { delivery: Delivery; onResend?: () => void }) {
+type Resend = (delivery: Delivery) => Promise<RequestFailure | undefined>;
+
+const resendWords: Partial<Record<Delivery["status"], string>> = { "needs-you": "Resend", retrying: "Try now" };
+
+function DeliveryBlock({ delivery, onResend }: { delivery: Delivery; onResend?: Resend }) {
   const { label, className } = delivery.isPaused ? { label: "Paused", className: "text-muted-foreground" } : statusWords[delivery.status];
   const hasArrived = delivery.status === "delivered";
   // What someone chose to see stays as they left it while tries come in.
   const [isOpen, setIsOpen] = useState(!hasArrived);
+  const row = useRef<HTMLLIElement>(null);
+  const { state, failure, submit } = useSubmit();
+  // The status it had when someone pressed the button. Until another one comes, the
+  // button stays busy.
+  const [sent, setSent] = useState<{ status: string; tries: number }>();
+  const isSent = sent?.status === delivery.status && sent.tries === delivery.attempts.length;
+  const resendWord = delivery.isPaused ? undefined : resendWords[delivery.status];
+
+  async function resend(send: Resend) {
+    if (!(await submit(() => send(delivery)))) return;
+    setSent({ status: delivery.status, tries: delivery.attempts.length });
+    // The button goes away, and whoever pressed it with a key should not lose their place.
+    row.current?.focus({ preventScroll: true });
+  }
 
   return (
-    <li className="border-t first:border-t-0">
+    <li className="border-t outline-none first:border-t-0" ref={row} tabIndex={-1}>
       <div className="flex items-center gap-3 py-3 pr-3 pl-4">
         <RouteMark deliveries={[delivery]} />
         <div className="min-w-0 flex-1 text-ui">
@@ -56,18 +77,23 @@ function DeliveryBlock({ delivery, onResend }: { delivery: Delivery; onResend?: 
           </p>
           <p className="text-muted-foreground">{describeDelivery(delivery)}</p>
         </div>
-        {onResend && (
+        {onResend && resendWord && (
           <Button
+            aria-label={`${resendWord}: ${delivery.app}`}
             busyLabel="Sending…"
-            onClick={onResend}
+            onClick={() => void resend(onResend)}
             size="sm"
-            state={delivery.status === "waiting" ? "busy" : "idle"}
-            variant={hasArrived ? "ghost" : "secondary"}
+            state={state === "busy" || isSent ? "busy" : "idle"}
           >
-            {hasArrived ? "Send again" : "Resend"}
+            {resendWord}
           </Button>
         )}
       </div>
+      {resendWord && (
+        <div className={cx("px-4", failure && "-mt-2 pb-4")}>
+          <FailureAlert failure={failure} />
+        </div>
+      )}
       {delivery.attempts.length > 0 && (
         <details
           className="group border-t"
@@ -124,7 +150,7 @@ interface EventDetailProps<Related extends EventSummary> {
   getHref: (event: Related) => string;
   onOpen: (event: Related) => void;
   // Without it, nothing can be sent again.
-  onResend?: (delivery: Delivery) => void;
+  onResend?: Resend;
 }
 
 // Everything about one event: where it went, what came back each time, and
@@ -149,7 +175,7 @@ export function EventDetail<Related extends EventSummary>({ event, related, getH
         {deliveries.length > 0 ? (
           <ul className={panel}>
             {deliveries.map((delivery) => (
-              <DeliveryBlock delivery={delivery} key={delivery.id} onResend={onResend && (() => onResend(delivery))} />
+              <DeliveryBlock delivery={delivery} key={delivery.id} onResend={onResend} />
             ))}
           </ul>
         ) : (

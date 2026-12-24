@@ -54,7 +54,10 @@ export function SampleEvents({ events }: { events: SampleEvent[] }) {
             getHref={getHref}
             key={opened.id}
             onOpen={open}
-            onResend={({ id }) => resend([opened], opened.deliveries.find((delivery) => delivery.id === id)?.destinationId)}
+            onResend={async ({ id }) => {
+              resend([opened], opened.deliveries.find((delivery) => delivery.id === id)?.destinationId);
+              return undefined;
+            }}
             related={related}
           />
         )}
