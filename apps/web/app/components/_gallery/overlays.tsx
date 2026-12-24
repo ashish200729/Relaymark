@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { AttemptHistory } from "@/components/events/attempt-history";
+import { RangeFilter } from "@/components/dashboard/range-filter";
 import { StatusBadge } from "@/components/events/status-badge";
+import { ResendDialog, type Question } from "@/components/recovery/resend-dialog";
 import { Button } from "@/components/ui/button";
 import { DetailsList } from "@/components/ui/details-list";
 import { Dialog, SidePanel } from "@/components/ui/dialog";
@@ -12,8 +14,15 @@ import { useToast } from "@/components/ui/toast";
 import { paymentEvent } from "./sample-events";
 import { Example, Section } from "./section";
 
+const question: Question = {
+  selection: { filter: {} },
+  preview: { deliveries: 1_214, events: 1_020, destinations: [{ id: "orders", name: "Orders", deliveries: 1_020 }, { id: "emails", name: "Emails", deliveries: 194 }], disabled: 12 },
+  onAnswer: () => {},
+};
+
 export function Overlays() {
-  const [open, setOpen] = useState<"dialog" | "panel">();
+  const [open, setOpen] = useState<"dialog" | "panel" | "resend">();
+  const [range, setRange] = useState<{ from?: string; until?: string }>({});
   const showToast = useToast();
   const close = () => setOpen(undefined);
   const failed = paymentEvent.deliveries[0];
@@ -27,6 +36,8 @@ export function Overlays() {
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setOpen("dialog")}>Remove app</Button>
           <Button onClick={() => setOpen("panel")}>Open event</Button>
+          <Button onClick={() => setOpen("resend")}>Resend many</Button>
+          <RangeFilter {...range} onChange={setRange} />
           <Menu
             align="start"
             items={[
@@ -65,6 +76,7 @@ export function Overlays() {
         open={open === "dialog"}
         title="Remove Orders?"
       />
+      <ResendDialog onClose={close} onSend={() => Promise.resolve(undefined)} question={open === "resend" ? question : undefined} />
       {failed && (
         <SidePanel
           footer={

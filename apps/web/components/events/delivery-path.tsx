@@ -45,6 +45,8 @@ export function describeDelivery(delivery: Delivery): ReactNode {
   const last = delivery.attempts.at(-1);
   if (!last) return "Not tried yet";
   const tries = formatCount(delivery.attempts.length, "try", "tries");
+  // Someone resent it, or its destination was disabled for a while.
+  if (delivery.status === "waiting") return `${tries} so far. The next one starts soon`;
   if (delivery.status === "delivering") return `Try ${last.number} is on its way`;
   if (delivery.nextAttemptAt) {
     return (
