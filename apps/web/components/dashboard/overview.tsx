@@ -1,10 +1,15 @@
 "use client";
 
-import type { Destination, Overview as OverviewData } from "@relaymark/shared";
+import type { DeliveryCounts, Destination, DestinationHealth, Overview as OverviewData } from "@relaymark/shared";
 import { useRouter } from "next/navigation";
 import { EventTable } from "@/components/events/event-table";
-import { ButtonLink } from "@/components/ui/button";
+import { HealthTable } from "@/components/overview/destination-health";
+import { Figures } from "@/components/overview/figures";
+import { OpenIncidents } from "@/components/overview/open-incidents";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Alert } from "@/components/ui/feedback";
 import { formatCount, formatNames } from "@/lib/format";
+import { explainFailure } from "@/lib/send-request";
 import { LIVE_MS, useLive } from "@/lib/use-live";
 import { Activity, addUp, getTotal } from "./activity";
 import { ConnectAlert } from "./connect-alert";
@@ -40,16 +45,20 @@ function Start() {
   );
 }
 
-// Why some events have not arrived yet, and what happens next.
-function WhatHoldsThemUp({ day, isDelivering }: Pick<OverviewData, "day" | "isDelivering">) {
-  const { destinations } = useWorkspace();
-  if (!isDelivering) return "Relaymark is not sending anything right now. Everything that arrives is saved, and goes out as soon as it can send again.";
+const add = (destinations: DestinationHealth[]): DeliveryCounts => {
+  const sum = (of: keyof DeliveryCounts) => destinations.reduce((total, each) => total + each[of], 0);
+  return { needsYou: sum("needsYou"), retrying: sum("retrying"), waiting: sum("waiting"), delivered: sum("delivered") };
+};
 
-  const missing = day.destinations.filter((each) => each.missing > 0);
-  const find = (isWanted: (destination: Destination) => boolean) =>
-    destinations.filter((destination) => isWanted(destination) && missing.some(({ id }) => id === destination.id)).map(({ name }) => name);
-  const disabled = find(({ isEnabled }) => !isEnabled);
-  const refusing = find(({ id, isEnabled }) => isEnabled && missing.some((each) => each.id === id && each.status === "retrying"));
+const NOT_SENDING = "Relaymark is not sending anything right now. Everything that arrives is saved, and goes out as soon as it can send again.";
+
+// Why some deliveries have not arrived yet, and what happens next.
+function WhatHoldsThemUp({ health }: { health: DestinationHealth[] }) {
+  const { destinations } = useWorkspace();
+  const find = (isWanted: (destination: Destination, counts: DeliveryCounts) => boolean) =>
+    destinations.filter((destination) => health.some((each) => each.id === destination.id && isWanted(destination, each))).map(({ name }) => name);
+  const refusing = find((_, { retrying }) => retrying > 0);
+  const disabled = find(({ isEnabled }, { waiting }) => !isEnabled && waiting > 0);
   if (refusing.length > 0) {
     return `${formatNames(refusing, "destination")} did not accept everything. Relaymark keeps trying by itself.`;
   }
@@ -59,32 +68,43 @@ function WhatHoldsThemUp({ day, isDelivering }: Pick<OverviewData, "day" | "isDe
   return "They are being sent right now.";
 }
 
-function State({ day, latest, isDelivering }: OverviewData) {
+function State({ day, destinations: health, latest, isDelivering }: OverviewData) {
+  const { destinations } = useWorkspace();
   if (latest.length === 0) return <Start />;
 
-  const total = addUp(day.columns);
-  const all = getTotal(total);
-  if (all === 0) return <Intro title="Nothing arrived in the last 24 hours.">Older events are still on the Events page.</Intro>;
-
-  if (total["needs-you"] > 0) {
-    const amount = total["needs-you"];
+  // What is open counts however old it is. A quiet day does not make it go away.
+  const { needsYou, retrying, waiting } = add(health);
+  if (needsYou > 0) {
+    const refusing = destinations.filter(({ id }) => health.some((each) => each.id === id && each.needsYou > 0)).map(({ name }) => name);
     return (
       <Intro
         actions={
-          <ButtonLink href="/dashboard/events?status=needs-you" variant="primary">
-            See what failed
+          <ButtonLink href="/dashboard/needs-you" variant="primary">
+            See what needs you
           </ButtonLink>
         }
-        title={`${formatCount(amount, "event")} ${amount === 1 ? "needs" : "need"} you.`}
+        title={`${formatCount(needsYou, "delivery", "deliveries")} ${needsYou === 1 ? "needs" : "need"} you.`}
       >
-        {amount === 1 ? "It is saved, but its destination did not accept it." : "They are saved, but their destinations did not accept them."}
+        {formatNames(refusing, "destination")} did not accept {needsYou === 1 ? "it" : "them"}, although Relaymark kept trying. You can send{" "}
+        {needsYou === 1 ? "it" : "them"} again.{!isDelivering && ` ${NOT_SENDING}`}
       </Intro>
     );
   }
-  if (total.trying > 0) {
+  const open = retrying + waiting;
+  if (open > 0) {
     return (
-      <Intro rest="Nothing needs you yet." title={`${formatCount(total.trying, "event")} ${total.trying === 1 ? "is" : "are"} on the way.`}>
-        <WhatHoldsThemUp day={day} isDelivering={isDelivering} />
+      <Intro rest="Nothing needs you yet." title={`${formatCount(open, "delivery", "deliveries")} ${open === 1 ? "is" : "are"} on the way.`}>
+        {isDelivering ? <WhatHoldsThemUp health={health} /> : NOT_SENDING}
+      </Intro>
+    );
+  }
+
+  const total = addUp(day.columns);
+  const all = getTotal(total);
+  if (all === 0) {
+    return (
+      <Intro rest="Nothing needs you." title="Nothing arrived in the last 24 hours.">
+        Older events are still on the Events page.
       </Intro>
     );
   }
@@ -97,7 +117,7 @@ function State({ day, latest, isDelivering }: OverviewData) {
   }
   return (
     <Intro rest="Nothing needs you." title="Everything arrived.">
-      All {formatCount(all, "event")} from the last 24 hours reached every destination.
+      {all === 1 ? "The event" : `All ${formatCount(all, "event")}`} from the last 24 hours reached every destination.
     </Intro>
   );
 }
@@ -108,31 +128,68 @@ function Loading() {
     <div aria-label="Loading the last 24 hours" className="animate-pulse" role="status">
       <div className="h-9 w-80 max-w-full rounded-lg bg-muted" />
       <div className="mt-4 h-4 w-112 max-w-full rounded bg-muted" />
-      <div className="mt-10 h-72 rounded-2xl bg-muted" />
+      <div className="mt-9 h-42 rounded-2xl bg-muted md:h-21" />
+      <div className="mt-12 h-72 rounded-2xl bg-muted" />
     </div>
   );
 }
 
 export function Overview() {
   const router = useRouter();
-  const { sources } = useWorkspace();
+  const { sources, destinations } = useWorkspace();
   const { data, failure, retry } = useLive<OverviewData>("/api/overview", LIVE_MS);
 
   if (!data) return failure ? <LoadFailure failure={failure} onRetry={retry} /> : <Loading />;
-  const { day, latest } = data;
+  const { day, latest, incidents, destinations: health } = data;
+  const hasEvents = latest.length > 0;
   return (
     <>
-      <State {...data} />
-      <ConnectAlert sources={sources} />
-      {latest.length > 0 && (
-        <div className="mt-9">
-          <Activity day={day} />
+      {failure && (
+        <div className="mb-8">
+          <Alert action={<Button onClick={retry} size="sm">Try again</Button>} title={explainFailure(failure).title} tone="waiting">
+            What you see may not be the latest. We keep trying.
+          </Alert>
         </div>
       )}
+      <State {...data} />
+      <ConnectAlert sources={sources} />
+      {hasEvents && (
+        <div className="mt-9">
+          <Figures deliveries={add(health)} events={getTotal(addUp(day.columns))} />
+        </div>
+      )}
+      {incidents.total > 0 && (
+        <Part
+          end={
+            <ButtonLink className="-mr-2.5" href="/dashboard/incidents" size="sm" variant="ghost">
+              {incidents.total > incidents.items.length ? `All ${formatCount(incidents.total, "active incident")}` : "All incidents"}
+            </ButtonLink>
+          }
+          title="Active incidents"
+        >
+          <OpenIncidents items={incidents.items} />
+        </Part>
+      )}
+      {hasEvents && (
+        <Part
+          end={<p className="text-ui text-muted-foreground">Each counts once, by its most urgent delivery.</p>}
+          title="Events in 24 hours"
+        >
+          <Activity day={day} />
+        </Part>
+      )}
       <Part title="Where events go">
-        <Route day={day} />
+        <Route day={day} health={health} />
       </Part>
-      {latest.length > 0 && (
+      {hasEvents && destinations.length > 0 && (
+        <Part
+          end={<p className="text-ui text-muted-foreground">What each really answered in the last 24 hours.</p>}
+          title="Destination health"
+        >
+          <HealthTable destinations={destinations} health={health} />
+        </Part>
+      )}
+      {hasEvents && (
         <Part
           end={
             <ButtonLink className="-mr-2.5" href="/dashboard/events" size="sm" variant="ghost">
@@ -145,11 +202,6 @@ export function Overview() {
             <EventTable events={latest} getHref={getEventHref} onOpen={(event) => router.push(getEventHref(event))} />
           </div>
         </Part>
-      )}
-      {failure && (
-        <p className="mt-6 text-ui text-muted-foreground" role="status">
-          We could not check for new events just now. We keep trying.
-        </p>
       )}
     </>
   );

@@ -130,11 +130,12 @@ test("the status of an event is that of its most urgent delivery", async () => {
   assert.deepEqual(await find("delivered"), [late, delivered]);
   assert.deepEqual((await list()).counts, { "needs-you": 1, waiting: 3, delivered: 2, "not-sent": 0 });
 
-  const { day } = await readOverview();
+  const { day, destinations } = await readOverview();
   const total = Object.fromEntries(OUTCOMES.map((outcome) => [outcome, day.columns.reduce((sum, column) => sum + column[outcome], 0)]));
   assert.deepEqual(total, { first: 1, later: 1, trying: 3, "needs-you": 1, "not-sent": 0 });
   assert.deepEqual(day.sources, [{ id: custom.id, events: 6 }]);
-  assert.equal(day.destinations.reduce((sum, { missing }) => sum + missing, 0), 6);
+  // Six events, but twelve deliveries.
+  assert.equal(destinations.reduce((sum, { needsYou, retrying, waiting }) => sum + needsYou + retrying + waiting, 0), 6);
 
   assert.deepEqual((await list()).events.map(({ deliveries }) => deliveries.map(({ status }) => status)).at(0), ["waiting", "delivering"]);
 

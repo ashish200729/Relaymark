@@ -1,15 +1,16 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import { useSignOut } from "@/components/auth/use-sign-out";
+import { useNotifications } from "@/components/notifications/notifications";
 import { Drawer } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { Menu } from "@/components/ui/menu";
 import { DragHandle, SortableList } from "@/components/ui/sortable-list";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cx } from "@/lib/cx";
-import { formatCount } from "@/lib/format";
+import { formatCount, formatNumber } from "@/lib/format";
 import {
   closeDrawerWhenWide,
   getIsDrawerOpen,
@@ -27,7 +28,7 @@ import { ProjectMark } from "./project-mark";
 import { Search } from "./search";
 import { sections, settings } from "./sections";
 import { SidebarEdge } from "./sidebar-edge";
-import { fadesWhenClosed, iconRow, markRow, SidebarItem, sidebarRow } from "./sidebar-item";
+import { CountMark, fadesWhenClosed, iconRow, markRow, SidebarItem, sidebarRow } from "./sidebar-item";
 import { useWorkspace } from "./workspace/workspace";
 
 function ProjectMenu({ isClosed }: { isClosed: boolean }) {
@@ -101,6 +102,28 @@ function Account({ isClosed, onSignOut }: { isClosed: boolean; onSignOut: () => 
   );
 }
 
+// Only beside the page. Where the sidebar is a drawer, the bell is in the top bar.
+function NotificationsRow({ isClosed }: { isClosed: boolean }) {
+  const { panelId, unread } = useNotifications();
+  const label = formatCount(unread, "unread", "unread");
+  return (
+    <div className="mt-1 hidden shrink-0 in-data-docked:flex">
+      <Tooltip className="flex min-w-0 flex-1" disabled={!isClosed} side="right" text={unread > 0 ? `Notifications: ${label}` : "Notifications"}>
+        <button
+          aria-haspopup="dialog"
+          className={cx(sidebarRow, iconRow, "text-soft-foreground hover:bg-accent/60 hover:text-foreground")}
+          popoverTarget={panelId}
+          type="button"
+        >
+          <Icon className="shrink-0 text-muted-foreground" name="bell" />
+          <span className={cx("min-w-0 flex-1 truncate", fadesWhenClosed)}>Notifications</span>
+          <CountMark count={unread} label={label} tone="plain" />
+        </button>
+      </Tooltip>
+    </div>
+  );
+}
+
 interface ContentProps {
   isClosed: boolean;
   order: string[];
@@ -114,6 +137,11 @@ function SidebarContent({ isClosed, order, onReorder, onSearch, onSignOut }: Con
   const shortcut = useShortcut("K");
   const [isDragging, setIsDragging] = useState(false);
   const track = useSlidingIndicator<HTMLElement>([pathname, ...order].join());
+  const { open } = useNotifications();
+  const marks: Record<string, ComponentProps<typeof SidebarItem>["mark"]> = {
+    "needs-you": { count: open.needsYou, label: formatCount(open.needsYou, "delivery", "deliveries"), tone: "attention" },
+    incidents: { count: open.incidents, label: `${formatNumber(open.incidents)} active`, tone: "waiting" },
+  };
   const isCurrent = (href: string) => (href === "/dashboard" ? pathname === href : pathname.startsWith(href));
 
   return (
@@ -139,6 +167,7 @@ function SidebarContent({ isClosed, order, onReorder, onSearch, onSignOut }: Con
           </button>
         </Tooltip>
       </div>
+      <NotificationsRow isClosed={isClosed} />
       <nav
         aria-label="Dashboard"
         className="group/nav relative -mx-1 mt-4 flex flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-1"
@@ -158,7 +187,7 @@ function SidebarContent({ isClosed, order, onReorder, onSearch, onSignOut }: Con
           onDraggingChange={setIsDragging}
           onReorder={(next) => onReorder(next.map(({ id }) => id))}
         >
-          {({ href, icon, label }) => (
+          {({ id, href, icon, label }) => (
             <SidebarItem
               end={
                 <DragHandle className="-mr-1.5 hidden pointer-fine:group-hover/row:grid closed:hidden!" />
@@ -168,6 +197,7 @@ function SidebarContent({ isClosed, order, onReorder, onSearch, onSignOut }: Con
               isClosed={isClosed}
               isCurrent={isCurrent(href)}
               label={label}
+              mark={marks[id]}
             />
           )}
         </SortableList>

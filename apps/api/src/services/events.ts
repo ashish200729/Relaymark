@@ -2,19 +2,24 @@ import {
   countEvents,
   listEvents,
   readDay,
+  readDestinationHealth,
   readEvent,
   readLatest,
+  readOpenIncidents,
   readWorkerStatus,
   type Database,
+  type DestinationHealthRow,
   type EventQuery,
   type EventRow,
 } from "@relaymark/db";
 import {
+  COLUMN_MS,
   DAY_COLUMNS,
   EVENTS_PER_PAGE,
   OUTCOMES,
   type Attempt,
   type AttemptResult,
+  type DestinationHealth,
   type EventDetails,
   type EventPage,
   type OutcomeCounts,
@@ -27,6 +32,7 @@ import { getHeadersToShow } from "./event-headers.ts";
 // More than anyone reads on a page. The whole event stays saved.
 const MAX_SHOWN_BYTES = 512 * 1024;
 const LATEST = 6;
+const OPEN_INCIDENTS = 5;
 
 export const kindNames = { stripe: "Stripe", shopify: "Shopify", github: "GitHub", custom: "Custom" };
 
@@ -55,6 +61,20 @@ const describeAttempt = (
   // The ones after it are tried by Relaymark again.
   isManual: replayId !== null && replayId !== previous?.replayId,
 });
+
+const describeHealth = ({ answers, last, ...counts }: DestinationHealthRow): DestinationHealth => {
+  const result = last && describeResult(last.responseStatus, last.responseBody, last.error);
+  return {
+    ...counts,
+    tries: answers?.tries ?? 0,
+    accepted: answers?.accepted ?? 0,
+    typicalMs: answers?.typicalMs ?? null,
+    lastAnswer: result ? { at: last.startedAt.toISOString(), durationMs: last.durationMs, result } : null,
+  };
+};
+
+// The day ends on the next half hour, so its columns stay where they are.
+const getDayStart = () => new Date((Math.ceil(Date.now() / COLUMN_MS) - DAY_COLUMNS) * COLUMN_MS);
 
 const noOutcomes = () => Object.fromEntries(OUTCOMES.map((outcome) => [outcome, 0])) as OutcomeCounts;
 
@@ -93,9 +113,16 @@ export function createEventsService({ db }: { db: Database }) {
       };
     },
 
+    async readDestinationHealth(ownerId: string): Promise<DestinationHealth[]> {
+      return (await readDestinationHealth(db, ownerId, getDayStart())).map(describeHealth);
+    },
+
     async readOverview(ownerId: string): Promise<Overview> {
-      const [{ endsAt, counts, destinations }, latest, worker] = await Promise.all([
-        readDay(db, ownerId, new Date()),
+      const startsAt = getDayStart();
+      const [counts, destinations, incidents, latest, worker] = await Promise.all([
+        readDay(db, ownerId, startsAt),
+        readDestinationHealth(db, ownerId, startsAt),
+        readOpenIncidents(db, ownerId, OPEN_INCIDENTS),
         readLatest(db, ownerId, LATEST),
         readWorkerStatus(db),
       ]);
@@ -109,10 +136,23 @@ export function createEventsService({ db }: { db: Database }) {
       }
       return {
         day: {
-          endsAt: endsAt.toISOString(),
+          endsAt: new Date(startsAt.getTime() + DAY_COLUMNS * COLUMN_MS).toISOString(),
           columns,
           sources: [...bySource].map(([id, events]) => ({ id, events })),
-          destinations,
+        },
+        destinations: destinations.map(describeHealth),
+        incidents: {
+          items: incidents.rows.map(({ id, destination, startedAt, acceptedAt, affected, waiting, needsYou, isSimulated }) => ({
+            id,
+            status: acceptedAt ? "recovering" : "active",
+            destination,
+            startedAt: startedAt.toISOString(),
+            affected,
+            waiting,
+            needsYou,
+            isSimulated,
+          })),
+          total: incidents.total,
         },
         isDelivering: worker === "running",
         latest: latest.map(describeEvent),

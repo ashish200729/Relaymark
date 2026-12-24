@@ -32,6 +32,9 @@ export function eventRoutes(app: FastifyInstance, { auth, events, webUrl }: Even
 
   app.get("/api/overview", async (request) => events.readOverview(await requireUserId(request)));
 
+  // Apart from the destinations themselves, because those are read on every page.
+  app.get("/api/destinations/health", async (request) => events.readDestinationHealth(await requireUserId(request)));
+
   app.get("/api/events", async (request) => {
     const userId = await requireUserId(request);
     const { source, destination, status, q, before, incident, from, to, simulated } = parse(listQuery, request.query);

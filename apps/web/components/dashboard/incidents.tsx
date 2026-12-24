@@ -23,17 +23,7 @@ import { LiveEvents } from "./live-events";
 import { LoadFailure } from "./load-failure";
 import { NotHere } from "./not-here";
 import { DashboardPage } from "./page";
-import type { IncidentView } from "./workspace/samples";
 import { useWorkspace } from "./workspace/workspace";
-
-// For the samples that the day chart still draws.
-export const incidentStates: Record<IncidentView["status"], { label: string; className: string }> = {
-  "needs-you": { label: "Needs you", className: "text-attention" },
-  retrying: { label: "Retrying", className: "text-waiting" },
-  delivering: { label: "Retrying", className: "text-waiting" },
-  waiting: { label: "Retrying", className: "text-waiting" },
-  delivered: { label: "Fixed", className: "text-muted-foreground" },
-};
 
 const isOpen = ({ status }: Incident) => status === "active" || status === "recovering";
 const isOver = (incident: Incident) => !isOpen(incident);

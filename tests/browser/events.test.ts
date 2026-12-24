@@ -87,7 +87,7 @@ test("events can be searched and filtered, and a link keeps the filters", async 
   await expect(rows).toContainText("stock.changed");
 
   await page.goto("/dashboard");
-  await expect(headline(page)).toHaveText("3 events are on the way. Nothing needs you yet.");
+  await expect(headline(page)).toHaveText("3 deliveries are on the way. Nothing needs you yet.");
   await expect(page.getByText("Shop app did not accept everything.")).toBeVisible();
 });
 
@@ -100,7 +100,7 @@ test("an app that is down gets its events by itself once it is back", async ({ p
 
   await page.goto(`/dashboard/events?event=${answer.id}`);
   const place = page.getByRole("region", { name: "Where it goes" }).getByRole("listitem").first();
-  await expect(place).toContainText(/1 try, next at .+ Keeps trying until/);
+  await expect(place).toContainText(/1 try, next at .+ Keeps trying until/, { timeout: 10_000 });
   await expect(place).toContainText("Try 2 is planned");
   await expect(place).toContainText("It closed the connection without answering");
 

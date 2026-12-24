@@ -8,6 +8,9 @@ import { formatBytes, formatNumber } from "@/lib/format";
 
 const PREVIEW_LINES = 14;
 const MAX_LINES = 2_000;
+// One line can be the whole payload, and would fill the page by itself.
+const PREVIEW_LETTERS = 400;
+const MAX_LETTERS = 20_000;
 
 function toLines(payload: string): string[] {
   try {
@@ -42,7 +45,9 @@ export function PayloadViewer({ payload, bytes }: PayloadViewerProps) {
   const size = useMemo(() => new TextEncoder().encode(payload).length, [payload]);
   const isCut = bytes !== undefined && bytes > size;
   const visible = lines.slice(0, expanded ? MAX_LINES : PREVIEW_LINES);
-  const isLong = lines.length > PREVIEW_LINES;
+  const maxLetters = expanded ? MAX_LETTERS : PREVIEW_LETTERS;
+  const isLong = lines.length > PREVIEW_LINES || lines.some((line) => line.length > PREVIEW_LETTERS);
+  const isShortened = expanded && (lines.length > MAX_LINES || visible.some((line) => line.length > MAX_LETTERS));
 
   if (payload === "") return <p className="text-sm text-muted-foreground">This event arrived with an empty body.</p>;
 
@@ -70,7 +75,10 @@ export function PayloadViewer({ payload, bytes }: PayloadViewerProps) {
                 {index + 1}
               </span>
               <span className="min-w-0 wrap-anywhere whitespace-pre-wrap">
-                <Line text={line} />
+                <Line text={line.slice(0, maxLetters)} />
+                {line.length > maxLetters && (
+                  <span className="text-muted-foreground"> … {formatNumber(line.length - maxLetters)} more characters</span>
+                )}
               </span>
             </span>
           ))}
@@ -79,11 +87,9 @@ export function PayloadViewer({ payload, bytes }: PayloadViewerProps) {
       {isLong && (
         <div className="flex items-center justify-between gap-3 border-t px-2 py-1.5 text-ui text-muted-foreground">
           <Button onClick={() => setExpanded(!expanded)} size="sm" variant="ghost">
-            {expanded ? "Show less" : `Show all ${formatNumber(lines.length)} lines`}
+            {expanded ? "Show less" : lines.length > PREVIEW_LINES ? `Show ${lines.length > MAX_LINES ? "the first" : "all"} ${formatNumber(Math.min(lines.length, MAX_LINES))} lines` : "Show more"}
           </Button>
-          {expanded && lines.length > MAX_LINES && (
-            <span className="pr-2">First {formatNumber(MAX_LINES)} lines. Copy includes everything.</span>
-          )}
+          {isShortened && <span className="pr-2 text-right">Too much to show here. Copy takes {isCut ? `the first ${formatBytes(size)}` : "all of it"}.</span>}
         </div>
       )}
     </div>

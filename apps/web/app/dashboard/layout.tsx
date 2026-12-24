@@ -1,11 +1,10 @@
 import { cookies } from "next/headers";
 import { Suspense, type ReactNode } from "react";
 import { DashboardSkeleton } from "@/components/dashboard/page";
-import { getThisMinute } from "@/components/dashboard/sample-events";
 import { Sidebar } from "@/components/dashboard/sidebar";
-import { SamplesProvider } from "@/components/dashboard/workspace/samples";
-import { ReplayBar, ReplayProvider } from "@/components/recovery/replays";
 import { WorkspaceProvider } from "@/components/dashboard/workspace/workspace";
+import { NotificationsProvider } from "@/components/notifications/notifications";
+import { ReplayBar, ReplayProvider } from "@/components/recovery/replays";
 import { requireConnections, requireSetup, requireUser } from "@/lib/require-user";
 import { readOrder, SECTION_ORDER_COOKIE, SOURCE_ORDER_COOKIE } from "@/lib/source-order";
 
@@ -23,8 +22,8 @@ async function LoadedDashboard({ children }: { children: ReactNode }) {
       projectName={project?.name ?? "Project"}
       sourceOrder={readOrder(saved.get(SOURCE_ORDER_COOKIE)?.value)}
     >
-      <Sidebar sectionOrder={readOrder(saved.get(SECTION_ORDER_COOKIE)?.value)} />
-      <SamplesProvider now={getThisMinute()}>
+      <NotificationsProvider>
+        <Sidebar sectionOrder={readOrder(saved.get(SECTION_ORDER_COOKIE)?.value)} />
         {/* The page is a sheet laid on the background, and only the sheet scrolls. */}
         <main
           className="flex min-w-0 flex-1 flex-col bg-card lg:relative lg:my-2 lg:mr-2 lg:overflow-hidden lg:rounded-2xl lg:border"
@@ -36,7 +35,7 @@ async function LoadedDashboard({ children }: { children: ReactNode }) {
             <ReplayBar />
           </ReplayProvider>
         </main>
-      </SamplesProvider>
+      </NotificationsProvider>
     </WorkspaceProvider>
   );
 }

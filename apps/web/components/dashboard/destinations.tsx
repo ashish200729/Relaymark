@@ -1,15 +1,16 @@
 "use client";
 
-import type { Destination } from "@relaymark/shared";
+import type { Destination, DestinationHealth } from "@relaymark/shared";
 import { useState } from "react";
 import { SimulatedTag } from "@/components/events/simulated-tag";
 import { describeResult, isSuccess } from "@/components/events/types";
+import { useDestinationHealth } from "@/components/overview/destination-health";
 import { Button, IconButton } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
 import { Icon } from "@/components/ui/icon";
 import { Menu } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
-import { formatCount } from "@/lib/format";
+import { formatCount, formatNumber } from "@/lib/format";
 import { explainFailure } from "@/lib/send-request";
 import { AddDestination } from "./add-destination";
 import { ConnectionRow, type StateWords } from "./connection-row";
@@ -19,8 +20,15 @@ import { Intro, panel, Part } from "./intro";
 import { useInstantSave } from "./use-save";
 import { useWorkspace } from "./workspace/workspace";
 
-export function getDestinationState({ isEnabled, lastTest }: Destination): StateWords {
+// What its real deliveries say comes first. A test counts only while it is newer.
+export function getDestinationState({ isEnabled, lastTest }: Destination, health?: DestinationHealth): StateWords {
   if (!isEnabled) return { label: "Disabled", icon: "pause", tone: "quiet" };
+  const { needsYou = 0, retrying = 0, lastAnswer } = health ?? {};
+  if (needsYou > 0) return { label: `${formatNumber(needsYou)} ${needsYou === 1 ? "needs" : "need"} you`, icon: "alert", tone: "attention" };
+  if (retrying > 0) return { label: `${formatNumber(retrying)} retrying`, icon: "retry", tone: "waiting" };
+  if (lastAnswer && isSuccess(lastAnswer.result) && !(lastTest && lastTest.at > lastAnswer.at)) {
+    return { label: "Last delivery worked", icon: "check", tone: "quiet" };
+  }
   if (!lastTest) return { label: "Not tested yet", icon: "flask", tone: "quiet" };
   return isSuccess(lastTest.result)
     ? { label: "Last test worked", icon: "check", tone: "quiet" }
@@ -51,14 +59,17 @@ export function DeleteDestination({ destination, onClose, leaveTo }: DeleteDesti
   );
 }
 
+const checking: StateWords = { label: "Checking…", icon: "clock", tone: "quiet" };
+
 interface DestinationRowProps {
   destination: Destination;
   // Made by the playground.
   isSimulated?: boolean;
+  getState: (destination: Destination) => StateWords;
   onDelete: () => void;
 }
 
-function DestinationRow({ destination, isSimulated = false, onDelete }: DestinationRowProps) {
+function DestinationRow({ destination, isSimulated = false, getState, onDelete }: DestinationRowProps) {
   const { change, test, testing } = useWorkspace();
   const showToast = useToast();
   const { id, name, url } = destination;
@@ -105,7 +116,7 @@ function DestinationRow({ destination, isSimulated = false, onDelete }: Destinat
       isEnabled={isEnabled}
       mark={<DestinationMark destination={destination} />}
       name={name}
-      state={getDestinationState({ ...destination, isEnabled })}
+      state={getState({ ...destination, isEnabled })}
       tag={isSimulated && <SimulatedTag />}
     />
   );
@@ -115,6 +126,8 @@ export function Destinations() {
   const { sources, destinations: all } = useWorkspace();
   const testApps = getPlaygroundApps(sources, all);
   const destinations = all.filter((destination) => !testApps.includes(destination));
+  const health = useDestinationHealth();
+  const getState = (destination: Destination) => (health.isLoading ? checking : getDestinationState(destination, health.find(destination.id)));
   // Counted, so every new one starts with an empty form.
   const [adding, setAdding] = useState({ times: 0, isOpen: false });
   const [deletingId, setDeletingId] = useState<string>();
@@ -144,7 +157,7 @@ export function Destinations() {
           <ul aria-label="Destinations" className={`mt-9 ${panel}`}>
             {destinations.map((destination) => (
               <li className="group/row" key={destination.id}>
-                <DestinationRow destination={destination} onDelete={() => setDeletingId(destination.id)} />
+                <DestinationRow destination={destination} getState={getState} onDelete={() => setDeletingId(destination.id)} />
               </li>
             ))}
           </ul>
@@ -158,7 +171,7 @@ export function Destinations() {
           <ul aria-label="From the playground" className={panel}>
             {testApps.map((destination) => (
               <li className="group/row" key={destination.id}>
-                <DestinationRow destination={destination} isSimulated onDelete={() => setDeletingId(destination.id)} />
+                <DestinationRow destination={destination} getState={getState} isSimulated onDelete={() => setDeletingId(destination.id)} />
               </li>
             ))}
           </ul>

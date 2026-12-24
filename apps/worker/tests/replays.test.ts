@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { createQueue, readReplay, requeueStranded, schema, startReplay } from "@relaymark/db";
 import { createTestDatabase } from "@relaymark/db/testing";
-import { createSendEvent } from "@relaymark/sending";
+import { createSendEvent, createSendToTestApp } from "@relaymark/sending";
 import { eq, inArray, sql } from "drizzle-orm";
 import { pino } from "pino";
 import { runWorker } from "../src/worker.ts";
@@ -18,6 +18,8 @@ before(async () => {
     databaseUrl: database.url,
     secretsKey: SECRETS_KEY,
     sendEvent: createSendEvent({ isAllowed: (address) => address === "127.0.0.1", timeoutMs: 1_000 }),
+    // Every app here has an address of its own.
+    sendToTestApp: createSendToTestApp(() => ""),
     log: pino({ level: "silent" }),
     signal: shutdown.signal,
   });

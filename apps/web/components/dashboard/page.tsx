@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Bell } from "@/components/notifications/bell";
 import { Icon } from "@/components/ui/icon";
 import { cx } from "@/lib/cx";
 import { ScrollArea } from "./scroll-area";
@@ -12,13 +13,11 @@ interface DashboardPageProps {
   actions?: ReactNode;
   // The page fills the sheet and scrolls its own parts.
   isFilled?: boolean;
-  // The page shows made-up events.
-  isSample?: boolean;
   children: ReactNode;
 }
 
 // The bar at the top of every dashboard page, and the page under it.
-export function DashboardPage({ title, parent, actions, isFilled = false, isSample = false, children }: DashboardPageProps) {
+export function DashboardPage({ title, parent, actions, isFilled = false, children }: DashboardPageProps) {
   const Frame = isFilled ? "div" : ScrollArea;
   return (
     <Frame className={cx("flex min-h-0 flex-1 flex-col lg:overscroll-contain", !isFilled && "lg:overflow-y-auto")}>
@@ -35,14 +34,7 @@ export function DashboardPage({ title, parent, actions, isFilled = false, isSamp
         <h1 className="min-w-0 truncate px-1 text-ui font-medium">{title}</h1>
         <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
           {actions}
-          {isSample && (
-            <span
-              className="rounded-full border border-dashed border-border-strong px-2.5 text-xs/6 text-muted-foreground"
-              title="This page is not built yet. The events on it are made up and stay in this tab. The Events page shows the ones that really arrived."
-            >
-              Sample data
-            </span>
-          )}
+          <Bell />
         </div>
       </header>
       {isFilled ? (
