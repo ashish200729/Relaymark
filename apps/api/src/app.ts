@@ -42,6 +42,9 @@ const describeRequest = ({ method, url, ip }: { method: string; url: string; ip:
 
 export function buildApp({ webSecret, secretsKey, sendEvent, logLevel, ...authOptions }: AppOptions) {
   const app = Fastify({
+    // Someone who stops in the middle of a request, or whose network is gone, does
+    // not keep a connection forever. Longer than any answer of ours takes.
+    connectionTimeout: 30_000,
     logger: logLevel ? { level: logLevel, serializers: { err: describeError, req: describeRequest } } : false,
   });
   const { db, webUrl } = authOptions;

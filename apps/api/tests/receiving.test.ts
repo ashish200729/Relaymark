@@ -292,6 +292,8 @@ test("a request that makes no sense is refused", async () => {
   assert.equal((await readSource("custom"))?.lastRefusal?.reason, "malformed");
   await assertRefused(toCustom(Buffer.alloc(MAX_EVENT_BYTES + 1, " ")), 413);
   assert.equal((await readSource("custom"))?.lastRefusal?.reason, "too-big");
+  // Small to send, and hundreds of megabytes once it is parsed.
+  await assertRefused(toCustom(`[${"[],".repeat(300_000)}0]`), 400);
   // Signed, but not something Stripe would send.
   await assertRefused(sendEventTo(app, find("stripe").address, makeSampleRequest({ kind: "stripe", type: "", body: { hello: 1 } }, SECRET)), 400);
   assert.deepEqual(await list(), []);
@@ -299,6 +301,21 @@ test("a request that makes no sense is refused", async () => {
   await assertRefused(sendEventTo(app, `http://localhost/in/${"a".repeat(32)}`, { headers: json, body: "{}" }), 404);
   await assertRefused(sendEventTo(app, "http://localhost/in/short", { headers: json, body: "{}" }), 404);
   assert.equal((await app.inject({ url: new URL(find("custom").address).pathname })).statusCode, 405);
+});
+
+test("too many large events at once are asked to come again, and small ones still fit", async () => {
+  const { find, list } = await newShop();
+  const send = (bytes: number) =>
+    sendEventTo(app, find("custom").address, { headers: { "content-type": "text/plain" }, body: Buffer.alloc(bytes, "a") });
+  const large = await Promise.all(Array.from({ length: 10 }, () => send(MAX_EVENT_BYTES)));
+  const small = await Promise.all([...Array.from({ length: 8 }, () => send(MAX_EVENT_BYTES)), send(1_000)]);
+  for (const answers of [large, small.slice(0, -1)]) {
+    const saved = answers.filter(({ statusCode }) => statusCode === 200).length;
+    assert.ok(saved >= 6 && saved < answers.length, `${saved} saved`);
+    assert.ok(answers.every(({ statusCode, headers }) => statusCode === 200 || (statusCode === 503 && headers["retry-after"] === "10")));
+  }
+  assert.equal(small.at(-1)?.statusCode, 200);
+  assert.equal((await list()).length, [...large, ...small].filter(({ statusCode }) => statusCode === 200).length);
 });
 
 test("a custom source can send anything, and GitHub can send a form", async () => {
