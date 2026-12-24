@@ -21,7 +21,9 @@ const choices = [
 export function AddDestination({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
   const formId = useId();
-  const { sources, change } = useWorkspace();
+  const { sources: all, change } = useWorkspace();
+  // What the playground sends is only for test apps, and it has two of its own.
+  const sources = all.filter(({ isSimulated }) => !isSimulated);
   const [choice, setChoice] = useState<(typeof choices)[number]["value"]>("own");
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");

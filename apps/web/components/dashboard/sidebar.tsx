@@ -22,6 +22,7 @@ import { saveSectionOrder, sortByOrder } from "@/lib/source-order";
 import { getTheme, setTheme, subscribeToTheme } from "@/lib/theme";
 import { useShortcut } from "@/lib/use-shortcut";
 import { useSlidingIndicator } from "@/lib/use-sliding-indicator";
+import { getPlaygroundApps } from "./find-routes";
 import { ProjectMark } from "./project-mark";
 import { Search } from "./search";
 import { sections, settings } from "./sections";
@@ -32,6 +33,8 @@ import { useWorkspace } from "./workspace/workspace";
 function ProjectMenu({ isClosed }: { isClosed: boolean }) {
   const router = useRouter();
   const { projectName, sources, destinations } = useWorkspace();
+  const own = sources.filter(({ isSimulated }) => !isSimulated).length;
+  const ownDestinations = destinations.length - getPlaygroundApps(sources, destinations).length;
 
   return (
     <Menu
@@ -41,7 +44,7 @@ function ProjectMenu({ isClosed }: { isClosed: boolean }) {
         {
           label: projectName,
           mark: <ProjectMark name={projectName} />,
-          detail: `${formatCount(sources.length, "source")}, ${formatCount(destinations.length, "destination")}`,
+          detail: `${formatCount(own, "source")}, ${formatCount(ownDestinations, "destination")}`,
           checked: true,
           onSelect: () => router.push("/dashboard"),
         },

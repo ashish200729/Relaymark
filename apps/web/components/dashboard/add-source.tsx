@@ -10,6 +10,7 @@ import { FailureAlert } from "@/components/ui/failure-alert";
 import { Field, Input } from "@/components/ui/field";
 import { cx } from "@/lib/cx";
 import { Checklist } from "./checklist";
+import { getPlaygroundApps } from "./find-routes";
 import { useSubmit } from "./use-save";
 import type { DashboardSource } from "./workspace/types";
 import { useWorkspace } from "./workspace/workspace";
@@ -56,7 +57,11 @@ export function AddSource({ open, onClose }: { open: boolean; onClose: () => voi
   const [kind, setKind] = useState<SourceKind>("stripe");
   const [typed, setTyped] = useState<string>();
   const [error, setError] = useState<string>();
-  const [destinationIds, setDestinationIds] = useState(destinations.map(({ id }) => id));
+  const [destinationIds, setDestinationIds] = useState(() => {
+    // Real events go to the playground only when someone asks for it.
+    const testApps = getPlaygroundApps(sources, destinations);
+    return destinations.filter((destination) => !testApps.includes(destination)).map(({ id }) => id);
+  });
   const { state, failure, submit } = useSubmit();
   const input = useRef<HTMLInputElement>(null);
   const name = typed ?? suggestName(kind, sources);

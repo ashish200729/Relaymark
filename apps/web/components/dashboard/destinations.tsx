@@ -2,6 +2,7 @@
 
 import type { Destination } from "@relaymark/shared";
 import { useState } from "react";
+import { SimulatedTag } from "@/components/events/simulated-tag";
 import { describeResult, isSuccess } from "@/components/events/types";
 import { Button, IconButton } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
@@ -13,7 +14,8 @@ import { explainFailure } from "@/lib/send-request";
 import { AddDestination } from "./add-destination";
 import { ConnectionRow, type StateWords } from "./connection-row";
 import { DeleteDialog } from "./delete-dialog";
-import { Intro, panel } from "./intro";
+import { getPlaygroundApps } from "./find-routes";
+import { Intro, panel, Part } from "./intro";
 import { useInstantSave } from "./use-save";
 import { useWorkspace } from "./workspace/workspace";
 
@@ -49,7 +51,14 @@ export function DeleteDestination({ destination, onClose, leaveTo }: DeleteDesti
   );
 }
 
-function DestinationRow({ destination, onDelete }: { destination: Destination; onDelete: () => void }) {
+interface DestinationRowProps {
+  destination: Destination;
+  // Made by the playground.
+  isSimulated?: boolean;
+  onDelete: () => void;
+}
+
+function DestinationRow({ destination, isSimulated = false, onDelete }: DestinationRowProps) {
   const { change, test, testing } = useWorkspace();
   const showToast = useToast();
   const { id, name, url } = destination;
@@ -97,12 +106,15 @@ function DestinationRow({ destination, onDelete }: { destination: Destination; o
       mark={<DestinationMark destination={destination} />}
       name={name}
       state={getDestinationState({ ...destination, isEnabled })}
+      tag={isSimulated && <SimulatedTag />}
     />
   );
 }
 
 export function Destinations() {
-  const { destinations } = useWorkspace();
+  const { sources, destinations: all } = useWorkspace();
+  const testApps = getPlaygroundApps(sources, all);
+  const destinations = all.filter((destination) => !testApps.includes(destination));
   // Counted, so every new one starts with an empty form.
   const [adding, setAdding] = useState({ times: 0, isOpen: false });
   const [deletingId, setDeletingId] = useState<string>();
@@ -138,8 +150,22 @@ export function Destinations() {
           </ul>
         </>
       )}
+      {testApps.length > 0 && (
+        <Part
+          end={<p className="text-ui text-muted-foreground">They answer the way you choose.</p>}
+          title="From the playground"
+        >
+          <ul aria-label="From the playground" className={panel}>
+            {testApps.map((destination) => (
+              <li className="group/row" key={destination.id}>
+                <DestinationRow destination={destination} isSimulated onDelete={() => setDeletingId(destination.id)} />
+              </li>
+            ))}
+          </ul>
+        </Part>
+      )}
       <AddDestination key={adding.times} onClose={() => setAdding((current) => ({ ...current, isOpen: false }))} open={adding.isOpen} />
-      <DeleteDestination destination={destinations.find(({ id }) => id === deletingId)} onClose={() => setDeletingId(undefined)} />
+      <DeleteDestination destination={all.find(({ id }) => id === deletingId)} onClose={() => setDeletingId(undefined)} />
     </>
   );
 }

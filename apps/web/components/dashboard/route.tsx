@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/icon";
 import { LogoMark } from "@/components/ui/logo";
 import { cx } from "@/lib/cx";
 import { formatCount, formatNumber } from "@/lib/format";
+import { getPlaygroundApps } from "./find-routes";
 import { useWorkspace } from "./workspace/workspace";
 
 const ROW = 56;
@@ -75,10 +76,14 @@ const missingWord = (line: End["line"]) => (line === "needs-you" ? "missing" : "
 
 // Where events come from, and how each destination is doing with them.
 export function Route({ day }: { day: Day | undefined }) {
-  const { sources, destinations, projectName } = useWorkspace();
+  const { sources: all, destinations: allDestinations, projectName } = useWorkspace();
+  const counts = new Map(day?.sources.map(({ id, events }) => [id, events]));
+  // The playground is part of the picture only while it sends something.
+  const sources = all.filter(({ id, isSimulated }) => !isSimulated || counts.has(id));
+  const testApps = getPlaygroundApps(all, allDestinations);
+  const destinations = allDestinations.filter((app) => !testApps.includes(app) || day?.destinations.some(({ id }) => id === app.id));
   const height = Math.max(1, sources.length, destinations.length) * ROW;
 
-  const counts = new Map(day?.sources.map(({ id, events }) => [id, events]));
   const ends = destinations.map((destination) => {
     const { status = "unused" as const, missing = 0 } = day?.destinations.find(({ id }) => id === destination.id) ?? {};
     return { ...destination, missing, line: status };

@@ -3,6 +3,7 @@
 import { checkName, checkSecret, needsSecret } from "@relaymark/shared";
 import { use, useRef, useState, type SubmitEvent } from "react";
 import { getSecretHint, SecretInput } from "@/components/events/secret-input";
+import { SimulatedTag } from "@/components/events/simulated-tag";
 import { sourceGuides } from "@/components/events/source-guides";
 import { SourceSignal } from "@/components/events/source-signal";
 import { SourceMark, sourceNames } from "@/components/events/source-kinds";
@@ -108,6 +109,9 @@ function SecretForm({ source: { id, kind, hasSecret } }: { source: DashboardSour
 
 // The rest of the sentence that starts with its name, and what to do next.
 function describe(source: DashboardSource, goesTo: string[]): { rest: string; advice: string } {
+  const advice = source.isSimulated
+    ? "The playground sends made-up events from it. They only go to test apps."
+    : "Each destination gets its own copy of every event.";
   if (!source.isEnabled) return { rest: "is disabled.", advice: "Its address refuses events until you enable it again." };
   if (lacksSecret(source)) {
     return {
@@ -116,7 +120,7 @@ function describe(source: DashboardSource, goesTo: string[]): { rest: string; ad
     };
   }
   if (goesTo.length > 0) {
-    return { rest: `goes to ${formatNames(goesTo, "destination")}.`, advice: "Each destination gets its own copy of every event." };
+    return { rest: `goes to ${formatNames(goesTo, "destination")}.`, advice };
   }
   return source.destinationIds.length > 0
     ? { rest: "goes nowhere right now.", advice: "Every destination it goes to is disabled." }
@@ -126,7 +130,10 @@ function describe(source: DashboardSource, goesTo: string[]): { rest: string; ad
 function SourceDetails({ source }: { source: DashboardSource }) {
   const { destinations, change } = useWorkspace();
   const [isDeleting, setIsDeleting] = useState(false);
-  const { id, kind, name, address, destinationIds } = source;
+  const { id, kind, name, address, destinationIds, isSimulated } = source;
+  // Anyone may send it JSON. The others only take what the playground signed.
+  const hasAddress = !isSimulated || !needsSecret(kind);
+  const possible = destinations.filter(({ url }) => url === null || !isSimulated);
   const save = async (changes: object) => (await change("PATCH", `/api/sources/${id}`, changes)).failure;
   const [isEnabled, setIsEnabled] = useInstantSave(source.isEnabled, (next) => save({ isEnabled: next }));
   const goesTo = getDestinationsFor(source, destinations).map((destination) => destination.name);
@@ -138,13 +145,14 @@ function SourceDetails({ source }: { source: DashboardSource }) {
       <div className="mb-4 flex items-center gap-3">
         <SourceMark kind={kind} />
         <State {...getSourceState({ ...source, isEnabled })} />
+        {isSimulated && <SimulatedTag />}
       </div>
       <div className="mb-9">
         <Intro
           actions={
             <>
               <ButtonLink href={`/dashboard/events?source=${id}`}>See its events</ButtonLink>
-              <CopyButton label="Copy URL" size="md" text={address} variant="primary" />
+              {hasAddress && <CopyButton label="Copy URL" size="md" text={address} variant="primary" />}
             </>
           }
           rest={rest}
@@ -153,10 +161,12 @@ function SourceDetails({ source }: { source: DashboardSource }) {
           {advice}
         </Intro>
       </div>
-      <Section note={sourceGuides[kind].address} title="Webhook URL">
-        <Address source={{ ...source, isEnabled }} />
-      </Section>
-      {needsSecret(kind) && (
+      {hasAddress && (
+        <Section note={sourceGuides[kind].address} title="Webhook URL">
+          <Address source={{ ...source, isEnabled }} />
+        </Section>
+      )}
+      {needsSecret(kind) && !isSimulated && (
         <Section
           note={`Proves that an event really came from ${sourceNames[kind]}. It is encrypted, and never shown again.`}
           title="Signing secret"
@@ -165,9 +175,9 @@ function SourceDetails({ source }: { source: DashboardSource }) {
         </Section>
       )}
       <Section note="One that is slow or down never holds up the others." title="Destinations">
-        {destinations.length > 0 ? (
+        {possible.length > 0 ? (
           <ConnectionSwitches
-            connections={destinations.map((destination) => ({
+            connections={possible.map((destination) => ({
               sourceId: id,
               destinationId: destination.id,
               isConnected: destinationIds.includes(destination.id),
