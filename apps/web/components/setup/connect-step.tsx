@@ -1,25 +1,26 @@
 "use client";
 
+import { isReady } from "@relaymark/shared";
 import { useState } from "react";
 import { getSourceName } from "@/components/events/source-kinds";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { DrawnCheck } from "@/components/ui/icon";
 import { Tabs } from "@/components/ui/tabs";
 import { cx } from "@/lib/cx";
-import { useSave, useSetup } from "./setup-provider";
+import { useFreshSetup, useSave, useSetup } from "./setup-provider";
 import { SourcePanel } from "./source-panel";
 import { StepFooter, StepHeading } from "./step";
 
-function ConnectedMark({ isConnected }: { isConnected: boolean }) {
+function ReadyMark({ isReady: isDone }: { isReady: boolean }) {
   return (
     <span
       className={cx(
         "grid size-4 place-items-center rounded-full border transition-colors duration-300",
-        isConnected ? "border-primary bg-primary text-primary-foreground" : "border-dashed border-control",
+        isDone ? "border-primary bg-primary text-primary-foreground" : "border-dashed border-control",
       )}
     >
-      <DrawnCheck drawn={isConnected} size={11} />
-      <span className="sr-only">{isConnected ? "connected" : "not connected"}</span>
+      <DrawnCheck drawn={isDone} size={11} />
+      <span className="sr-only">{isDone ? "ready" : "not ready"}</span>
     </span>
   );
 }
@@ -28,9 +29,10 @@ export function ConnectStep() {
   const { setup } = useSetup();
   const { state, goTo } = useSave();
   const { sources } = setup;
-  const waiting = sources.filter(({ isConnected }) => !isConnected);
+  useFreshSetup();
+  const waiting = sources.filter((source) => !isReady(source));
   // Until someone chooses, or when their choice was removed, the first source
-  // that still needs connecting is open.
+  // that still needs something is open.
   const [chosenId, setChosenId] = useState<string>();
   const open = sources.find(({ id }) => id === chosenId) ?? waiting[0] ?? sources[0];
 
@@ -43,7 +45,7 @@ export function ConnectStep() {
 
   return (
     <div className="enter">
-      <StepHeading title="Point them at Relaymark">These addresses are not live yet. Checks use a sample.</StepHeading>
+      <StepHeading title="Point them at Relaymark">Each address takes events from now on. You can go on before the first one arrives.</StepHeading>
       {open && (
         <Tabs
           id="sources"
@@ -52,7 +54,7 @@ export function ConnectStep() {
           tabs={sources.map((source) => ({
             value: source.id,
             label: getSourceName(source),
-            mark: <ConnectedMark isConnected={source.isConnected} />,
+            mark: <ReadyMark isReady={isReady(source)} />,
           }))}
           value={open.id}
         >
@@ -63,14 +65,14 @@ export function ConnectStep() {
                 className={cx("col-start-1 row-start-1 min-w-0", source.id === open.id ? "enter" : "invisible")}
                 key={source.id}
               >
-                <SourcePanel onConnected={() => moveOn(source.id)} source={source} />
+                <SourcePanel onSaved={() => moveOn(source.id)} source={source} />
               </div>
             ))}
           </div>
         </Tabs>
       )}
       <p className="sr-only" role="status">
-        {sources.length - waiting.length} of {sources.length} connected
+        {sources.length - waiting.length} of {sources.length} ready
       </p>
       <StepFooter>
         <ButtonLink className="-ml-4" href="/setup/sources" size="field" variant="ghost">

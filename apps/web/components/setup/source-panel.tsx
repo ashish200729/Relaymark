@@ -4,14 +4,15 @@ import { checkName, checkSecret, needsSecret, type Source } from "@relaymark/sha
 import { useRef, useState, type SubmitEvent } from "react";
 import { getSecretHint, SecretInput } from "@/components/events/secret-input";
 import { sourceGuides } from "@/components/events/source-guides";
+import { SourceSignal } from "@/components/events/source-signal";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { FailureAlert } from "@/components/ui/failure-alert";
 import { Field, Input } from "@/components/ui/field";
 import { useSave } from "./setup-provider";
 
-export function SourcePanel({ source, onConnected }: { source: Source; onConnected: () => void }) {
-  const { id, kind, name, address, hasSecret, isConnected } = source;
+export function SourcePanel({ source, onSaved }: { source: Source; onSaved: () => void }) {
+  const { id, kind, name, address, hasSecret } = source;
   const { state, failure, run, save } = useSave();
   const isSecret = needsSecret(kind);
   const saved = isSecret ? "" : (name ?? "");
@@ -36,25 +37,22 @@ export function SourcePanel({ source, onConnected }: { source: Source; onConnect
     setError(problem);
     if (problem) return input.current?.focus();
 
-    const isDone = await run(async () => {
-      const refused =
-        isChanged &&
-        (await (isSecret
-          ? save("PUT", `sources/${id}/secret`, { secret: typed })
-          : save("PUT", `sources/${id}/name`, { name: typed })));
-      return refused || (await save("POST", `sources/${id}/check`));
-    });
-    if (!isDone) return;
+    if (isChanged) {
+      const isSaved = await run(() =>
+        isSecret ? save("PUT", `sources/${id}/secret`, { secret: typed }) : save("PUT", `sources/${id}/name`, { name: typed }),
+      );
+      if (!isSaved) return;
+    }
     // Something else may have been pasted in the meantime.
     if (isSecret) setValue((current) => (current.trim() === typed ? "" : current));
     // Nothing is left of a panel that someone has already moved on from.
-    if (input.current?.checkVisibility({ visibilityProperty: true })) onConnected();
+    if (input.current?.checkVisibility({ visibilityProperty: true })) onSaved();
   }
 
   return (
     <form noValidate onSubmit={handleSubmit}>
       <p className="text-sm text-pretty text-soft-foreground">{guide.address}</p>
-      <div className="mt-3 mb-5 flex items-center gap-2 rounded-control bg-muted p-1.5 pl-3 sm:p-1 sm:pl-3">
+      <div className="mt-3 mb-4 flex items-center gap-2 rounded-control bg-muted p-1.5 pl-3 sm:p-1 sm:pl-3">
         <code className="min-w-0 flex-1 truncate font-mono text-xs/5" title={address}>
           {address}
         </code>
@@ -76,16 +74,19 @@ export function SourcePanel({ source, onConnected }: { source: Source; onConnect
             )}
           </div>
           <Button
-            busyLabel="Checking…"
-            doneLabel="Connected"
+            busyLabel="Saving…"
+            doneLabel="Saved"
             size="field"
-            state={state === "idle" && isConnected && !isChanged ? "done" : state}
+            state={state === "idle" && !isChanged ? "done" : state}
             type="submit"
           >
-            Save and check
+            Save
           </Button>
         </div>
       </Field>
+      <div className="mt-3">
+        <SourceSignal source={source} />
+      </div>
       <FailureAlert failure={failure} />
     </form>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { SOURCE_KINDS } from "@relaymark/shared";
+import { isReady, SOURCE_KINDS } from "@relaymark/shared";
 import { RouteMap } from "@/components/events/route-map";
 import { useSetup } from "./setup-provider";
 
@@ -14,7 +14,10 @@ export function SetupMap() {
         app={{ name: draft.usesTestApp ? "Test app" : draft.appName.trim(), isReady: setup.app !== null }}
         projectName={draft.projectName.trim()}
         sources={SOURCE_KINDS.filter((kind) => draft.kinds.includes(kind)).map(
-          (kind) => setup.sources.find((source) => source.kind === kind) ?? { kind, isConnected: false },
+          (kind) => {
+            const source = setup.sources.find((each) => each.kind === kind);
+            return { kind, name: source?.name, isConnected: source !== undefined && isReady(source) };
+          },
         )}
       />
     </section>
