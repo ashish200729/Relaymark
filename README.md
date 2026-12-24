@@ -63,7 +63,7 @@ Relaymark sends each event to your app with `POST`: the same bytes and headers t
 | `Relaymark-Delivery-Id` | This event on its way to this destination. The same for every try |
 | `Relaymark-Attempt` | Which try this is, from 1 |
 
-Answer with any 2xx within 10 seconds to accept it. Anything else, a redirect too, is tried again after 10 seconds, 30 seconds, 1 minute, 5 minutes, 15 minutes, 30 minutes, 1 hour, and then every 2 hours. From the fifth wait on, each is up to 20% shorter or longer. A longer `Retry-After` is respected, up to 2 hours. This goes on for as long as the destination is set to: 1 hour, 1 day or 3 days from the first try. After that the event needs you.
+Answer with any 2xx within 10 seconds to accept it. Anything else, a redirect too, is tried again after 10 seconds, 30 seconds, 1 minute, 5 minutes, 15 minutes, 30 minutes, 1 hour, and then every 2 hours. From the fifth wait on, each is up to 20% shorter or longer. A longer `Retry-After` is respected, up to 2 hours. This goes on for as long as the destination is set to: 1 hour, 1 day or 3 days from the first try, which is about 8, 20 or 44 tries. After that the event needs you. Sending it again starts from the beginning.
 
 **An event can arrive more than once, and not always in order.** That happens when your app accepted it but the answer got lost. Remember each `Relaymark-Delivery-Id` you handled, and ignore one you have seen.
 
