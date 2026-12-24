@@ -35,6 +35,7 @@ const filterLabels: [Filter, string][] = [
   ["all", "All"],
   ["needs-you", "Needs you"],
   ["retrying", "Retrying"],
+  ["delivering", "Sending"],
   ["waiting", "Waiting"],
   ["delivered", "Delivered"],
   ["not-sent", "Not sent"],
@@ -204,7 +205,7 @@ export function Events() {
       <div className="grid gap-10 lg:grid-cols-2">
         <Example title={`Tries for ${selected?.app ?? ""}`}>
           <div className="rounded-xl border bg-card px-4 py-1">
-            <AttemptHistory attempts={selected?.attempts ?? []} key={selectedId} />
+            <AttemptHistory attempts={selected?.attempts ?? []} key={selectedId} nextAttemptAt={selected?.nextAttemptAt} />
           </div>
         </Example>
         <Example title="Event data">

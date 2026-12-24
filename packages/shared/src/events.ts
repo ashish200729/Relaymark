@@ -20,16 +20,18 @@ export interface Received {
   duplicate: boolean;
 }
 
-// In order of urgency. "not-sent" has nowhere to go: its destination was
-// deleted, or there never was one.
-export const DELIVERY_STATUSES = ["needs-you", "retrying", "waiting", "delivered", "not-sent"] as const;
+// In order of urgency. "needs-you" is when Relaymark has given up, and
+// "delivering" while a request is on its way. "not-sent" has nowhere to go: its
+// destination was deleted, or there never was one.
+export const DELIVERY_STATUSES = ["needs-you", "retrying", "delivering", "waiting", "delivered", "not-sent"] as const;
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 export interface Attempt {
   number: number;
   startedAt: string;
-  durationMs: number;
-  result: AttemptResult;
+  // Empty while there is no answer yet, or when Relaymark stopped before it came.
+  durationMs: number | null;
+  result: AttemptResult | null;
 }
 
 // One event on its way to one destination.
@@ -40,6 +42,14 @@ export interface Delivery {
   // What the destination was called, or still is.
   app: string;
   status: DeliveryStatus;
+}
+
+export interface DeliveryDetails extends Delivery {
+  attempts: Attempt[];
+  // Empty when none is planned.
+  nextAttemptAt: string | null;
+  // When Relaymark gives up. Empty before the first attempt.
+  triesUntil: string | null;
 }
 
 export interface SavedEvent {
@@ -63,7 +73,7 @@ export interface EventDetails extends Omit<SavedEvent, "deliveries"> {
   headers: Record<string, string>;
   payload: string;
   payloadBytes: number;
-  deliveries: (Delivery & { attempts: Attempt[] })[];
+  deliveries: DeliveryDetails[];
   // Others about the same thing, newest first.
   related: SavedEvent[];
 }
@@ -101,5 +111,7 @@ export interface Day {
 
 export interface Overview {
   day: Day;
+  // Whether the worker is running. Without it, events are only saved.
+  isDelivering: boolean;
   latest: SavedEvent[];
 }

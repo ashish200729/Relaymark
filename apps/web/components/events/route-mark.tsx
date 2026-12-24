@@ -11,6 +11,7 @@ const END = 21;
 
 const colors: Record<DeliveryStatus, string> = {
   delivered: "text-control",
+  delivering: "text-soft-foreground",
   waiting: "text-control",
   retrying: "text-waiting",
   "needs-you": "text-attention",
@@ -66,6 +67,7 @@ export function RouteMark({ deliveries, className }: { deliveries: Ending[]; cla
 export const statusWords: Record<DeliveryStatus, { label: string; className: string }> = {
   "needs-you": { label: "Needs you", className: "text-attention" },
   retrying: { label: "Retrying", className: "text-waiting" },
+  delivering: { label: "Sending", className: "text-soft-foreground" },
   waiting: { label: "Waiting", className: "text-soft-foreground" },
   delivered: { label: "Delivered", className: "text-muted-foreground" },
   "not-sent": { label: "Not sent", className: "text-muted-foreground" },

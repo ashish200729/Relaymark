@@ -18,12 +18,14 @@ export function Data() {
 
   return (
     <Section id="data" title="Status and feedback">
-      <Example title="Status" note="Four states. Each has its own icon, so none depends on colour alone.">
+      <Example title="Status" note="Each state has its own icon, so none depends on colour alone.">
         <div className="flex flex-wrap items-center gap-3">
           <StatusBadge status="needs-you" />
           <StatusBadge status="retrying" />
+          <StatusBadge status="delivering" />
           <StatusBadge status="waiting" />
           <StatusBadge status="delivered" />
+          <StatusBadge status="not-sent" />
         </div>
       </Example>
       <Example title="Alerts" note="These stay on screen until the problem is gone.">

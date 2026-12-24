@@ -14,6 +14,7 @@ export const formatNames = (names: string[], singular: string) =>
   names.length > MAX_NAMED ? formatCount(names.length, singular) : list.format(names);
 
 export function formatDuration(ms: number): string {
+  if (ms < 1) return "under 1 ms";
   if (ms < 1_000) return `${Math.round(ms)} ms`;
   if (ms < 60_000) return `${(ms / 1_000).toFixed(1)} s`;
   const minutes = Math.round(ms / 60_000);

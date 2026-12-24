@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { use, type ReactNode } from "react";
-import { describeResult } from "@/components/events/types";
+import { describeResult, isSuccess } from "@/components/events/types";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Time } from "@/components/ui/time";
@@ -18,6 +18,7 @@ import { type IncidentView, useSamples } from "./workspace/samples";
 export const incidentStates: Record<IncidentView["status"], { label: string; className: string }> = {
   "needs-you": { label: "Needs you", className: "text-attention" },
   retrying: { label: "Retrying", className: "text-waiting" },
+  delivering: { label: "Retrying", className: "text-waiting" },
   waiting: { label: "Retrying", className: "text-waiting" },
   delivered: { label: "Fixed", className: "text-muted-foreground" },
 };
@@ -156,7 +157,7 @@ export function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
   const failure = events
     .flatMap(({ deliveries }) => deliveries.filter(({ incidentId }) => incidentId === id))
     .flatMap(({ attempts }) => attempts)
-    .find(({ result }) => result.kind === "no-response" || result.status >= 300)?.result;
+    .find(({ result }) => !isSuccess(result))?.result;
 
   return (
     <DashboardPage parent={{ href: "/dashboard/incidents", label: "Incidents" }} title={incident.title} isSample>

@@ -13,7 +13,8 @@ const ROW = 56;
 
 const lines: Record<DeliveryStatus | "unused", { className: string; dashes?: string }> = {
   delivered: { className: "stroke-control" },
-  waiting: { className: "stroke-waiting", dashes: "4 4" },
+  delivering: { className: "stroke-control", dashes: "4 4" },
+  waiting: { className: "stroke-control", dashes: "4 4" },
   retrying: { className: "stroke-waiting", dashes: "4 4" },
   "needs-you": { className: "stroke-attention" },
   "not-sent": { className: "stroke-control", dashes: "1 5" },

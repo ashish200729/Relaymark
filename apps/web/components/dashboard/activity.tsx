@@ -12,7 +12,7 @@ import type { IncidentView } from "./workspace/samples";
 
 const LABELS_EVERY = 12;
 const MAX_INCIDENTS = 3;
-const urgency: IncidentView["status"][] = ["needs-you", "retrying", "waiting", "delivered"];
+const urgency: IncidentView["status"][] = ["needs-you", "retrying", "delivering", "waiting", "delivered"];
 
 const outcomes: Record<Outcome, { label: string; href: string; bar: string }> = {
   first: { label: "Arrived first time", href: "?status=delivered", bar: "bg-control/35" },
@@ -30,6 +30,7 @@ export const addUp = (columns: OutcomeCounts[]) =>
 const incidentBars: Record<IncidentView["status"], string> = {
   "needs-you": "bg-attention",
   retrying: "bg-waiting",
+  delivering: "bg-waiting",
   waiting: "bg-waiting",
   delivered: "bg-control",
 };

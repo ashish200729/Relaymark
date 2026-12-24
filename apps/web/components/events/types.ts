@@ -7,7 +7,12 @@ export interface Delivery {
   app: string;
   status: DeliveryStatus;
   attempts: Attempt[];
-  nextAttemptAt?: string;
+  // Empty when none is planned.
+  nextAttemptAt?: string | null;
+  // When Relaymark gives up.
+  triesUntil?: string | null;
+  // Its destination is disabled, so nothing is sent for now.
+  isPaused?: boolean;
 }
 
 // Enough to list an event.
@@ -54,10 +59,12 @@ const statusNames: Record<number, string> = {
   504: "Gateway Timeout",
 };
 
-export function describeResult(result: AttemptResult): string {
+// Nothing yet means that the request is still on its way.
+export function describeResult(result: AttemptResult | null): string {
+  if (!result) return "Waiting for an answer";
   if (result.kind === "no-response") return result.reason;
   return `${result.status} ${statusNames[result.status] ?? ""}`.trim();
 }
 
-export const isSuccess = (result: AttemptResult) =>
-  result.kind === "response" && result.status >= 200 && result.status < 300;
+export const isSuccess = (result: AttemptResult | null) =>
+  result?.kind === "response" && result.status >= 200 && result.status < 300;

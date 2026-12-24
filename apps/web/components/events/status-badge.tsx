@@ -6,6 +6,7 @@ import { cx } from "@/lib/cx";
 const looks: Record<DeliveryStatus, { label: string; icon: IconName; className: string }> = {
   "needs-you": { label: "Needs you", icon: "alert", className: "bg-attention-surface px-2 text-attention" },
   retrying: { label: "Retrying", icon: "retry", className: "bg-waiting-surface px-2 text-waiting" },
+  delivering: { label: "Sending", icon: "send", className: "bg-muted px-2 text-soft-foreground" },
   waiting: { label: "Waiting", icon: "clock", className: "bg-muted px-2 text-soft-foreground" },
   delivered: { label: "Delivered", icon: "check", className: "text-muted-foreground" },
   "not-sent": { label: "Not sent", icon: "minus", className: "text-muted-foreground" },

@@ -16,7 +16,6 @@ import { Icon } from "@/components/ui/icon";
 import { Segmented } from "@/components/ui/segmented";
 import { Time } from "@/components/ui/time";
 import { cx } from "@/lib/cx";
-import { formatCount } from "@/lib/format";
 import { panel } from "./intro";
 
 function Block({ title, end, children }: { title: string; end?: ReactNode; children: ReactNode }) {
@@ -41,7 +40,7 @@ function Nothing({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function DeliveryBlock({ delivery, onResend }: { delivery: Delivery; onResend?: () => void }) {
-  const { label, className } = statusWords[delivery.status];
+  const { label, className } = delivery.isPaused ? { label: "Paused", className: "text-muted-foreground" } : statusWords[delivery.status];
   const hasArrived = delivery.status === "delivered";
   // What someone chose to see stays as they left it while tries come in.
   const [isOpen, setIsOpen] = useState(!hasArrived);
@@ -76,10 +75,10 @@ function DeliveryBlock({ delivery, onResend }: { delivery: Delivery; onResend?: 
         >
           <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 px-4 text-xs text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
             <Icon className="transition-transform duration-150 group-open:rotate-90" name="chevronRight" size={12} />
-            {delivery.attempts.length === 1 ? "What came back" : `All ${delivery.attempts.length} tries`}
+            {delivery.attempts.length === 1 ? "The first try" : `All ${delivery.attempts.length} tries`}
           </summary>
           <div className="px-4 pb-1">
-            <AttemptHistory attempts={delivery.attempts} />
+            <AttemptHistory attempts={delivery.attempts} nextAttemptAt={delivery.nextAttemptAt} />
           </div>
         </details>
       )}
@@ -131,8 +130,6 @@ interface EventDetailProps<Related extends EventSummary> {
 // what it said.
 export function EventDetail<Related extends EventSummary>({ event, related, getHref, onOpen, onResend }: EventDetailProps<Related>) {
   const { deliveries, externalId } = event;
-  const waiting = deliveries.filter(({ status }) => status === "waiting").length;
-  const isUntried = !onResend && waiting > 0 && deliveries.every(({ attempts }) => attempts.length === 0);
 
   return (
     <div className="flex flex-col gap-7">
@@ -157,14 +154,6 @@ export function EventDetail<Related extends EventSummary>({ event, related, getH
           <Nothing title="Nowhere">It is saved, but {event.source} had no enabled destination when it arrived.</Nothing>
         )}
       </Block>
-      {isUntried && (
-        <Block title="Tries">
-          <Nothing title="No tries yet">
-            Relaymark does not deliver events yet. This one is saved, and waits for {formatCount(waiting, "destination")}. Each try
-            and its answer will show here.
-          </Nothing>
-        </Block>
-      )}
       {related.length > 0 && (
         <Block title={`More about ${event.reference?.replace(/^Order/, "order")}`}>
           <div className={panel}>

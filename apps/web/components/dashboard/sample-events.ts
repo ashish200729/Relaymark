@@ -20,9 +20,9 @@ import {
 import { getDestinationsFor, getSending } from "./find-routes";
 import type { SampleDelivery, SampleEvent, DashboardSource, Incident } from "./workspace/types";
 
-// Relaymark does not deliver events yet. This makes up one day at a small shop,
-// sent along the real routes someone set up, so incidents and the playground can
-// be seen with believable data. When incidents are real, delete this file.
+// Incidents and the playground are not built yet. This makes up one day at a small
+// shop, sent along the real routes someone set up, so both can be seen with
+// believable data. When incidents are real, delete this file.
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -156,7 +156,7 @@ function deliver(random: Random, id: string, type: string, receivedAt: number, n
     }
     if (isSuccess(attempt.result)) return { ...delivery, status: "delivered" };
     if (wait === undefined) break;
-    startedAt += attempt.durationMs + wait;
+    startedAt += (attempt.durationMs ?? 0) + wait;
   }
   return { ...delivery, status: "needs-you" };
 }

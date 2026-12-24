@@ -31,7 +31,7 @@ const retryOptions = RETRY_HOURS.map((hours) => ({
 // The rest of the sentence that starts with its name, and what to do next.
 function describe({ id, url, isEnabled }: Destination, sources: DashboardSource[]): { rest: string; advice: string } {
   if (!isEnabled) {
-    return { rest: "is disabled.", advice: "Nothing is sent to it until you enable it again. You can still send it a test." };
+    return { rest: "is disabled.", advice: "Events on their way to it wait until you enable it again. You can still send it a test." };
   }
   const connected = sources.filter(({ destinationIds }) => destinationIds.includes(id));
   if (connected.length === 0) return { rest: "gets nothing yet.", advice: "Choose at least one source below." };
@@ -97,7 +97,7 @@ function DestinationDetails({ destination }: { destination: Destination }) {
         </div>
       </Section>
       {url === null ? (
-        <Section note="Break it on purpose, then send a test to see what that looks like." title="How it answers">
+        <Section note="Break it on purpose, to see how Relaymark handles that. Your real events get the same answers." title="How it answers">
           <BehaviourChoice destination={destination} />
         </Section>
       ) : (
@@ -122,11 +122,11 @@ function DestinationDetails({ destination }: { destination: Destination }) {
         )}
       </Section>
       <Section
-        note="When it does not answer, keep trying for this long. After that, an event waits here until you send it again."
+        note="When it does not accept an event, keep trying for this long. After that, the event is marked as needing you."
         title="Recovery"
       >
         <Segmented isWide label="Keep trying for" onChange={setRetryHours} options={retryOptions} value={retryHours} />
-        <p className="mt-2 text-ui text-muted-foreground">Saved now, and used as soon as Relaymark delivers events.</p>
+        <p className="mt-2 text-ui text-muted-foreground">We try again after 10 seconds, 30 seconds, 1 minute and 5 minutes, and then less and less often.</p>
       </Section>
       <Section note="Shown wherever its events are." title="Name">
         <SavedField check={checkName} hidesLabel label="Name" save={(next) => save({ name: next })} saved={name} />

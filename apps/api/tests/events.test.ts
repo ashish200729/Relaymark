@@ -15,7 +15,10 @@ before(async () => {
   database = await createTestDatabase();
   app = buildTestApp(database.db);
 });
-after(() => database.close());
+after(async () => {
+  await app.close();
+  await database.close();
+});
 
 async function newShop() {
   const person = await createPerson(app);
@@ -94,7 +97,7 @@ test("the status of an event is that of its most urgent delivery", async () => {
   const { person, custom, send, list, readOverview } = await newShop();
   await person.change("POST", "destinations", { name: "Emails", url: null, sourceIds: [custom.id] });
   const { db } = database;
-  // What the worker will write once it delivers.
+  // What the worker writes.
   async function setStates(eventId: string, states: (typeof schema.DELIVERY_STATES)[number][]) {
     const rows = await db.select().from(schema.deliveries).where(eq(schema.deliveries.eventId, eventId));
     for (const [index, row] of rows.entries()) {
@@ -107,6 +110,7 @@ test("the status of an event is that of its most urgent delivery", async () => {
   const late = await send();
   const [lateDelivery] = await setStates(late, ["delivered", "delivered"]);
   assert.ok(lateDelivery);
+  await db.update(schema.deliveries).set({ attempts: 2 }).where(eq(schema.deliveries.id, lateDelivery.id));
   const attempt = { deliveryId: lateDelivery.id, startedAt: new Date(), durationMs: 40 };
   await db.insert(schema.deliveryAttempts).values([
     { ...attempt, number: 1, error: "Couldn’t connect" },
@@ -117,18 +121,22 @@ test("the status of an event is that of its most urgent delivery", async () => {
   const retrying = await send();
   await setStates(retrying, ["delivered", "retrying"]);
   const waiting = await send();
+  const delivering = await send();
+  await setStates(delivering, ["pending", "delivering"]);
 
   const find = async (status: string) => (await list(`status=${status}`)).events.map(({ id }) => id);
   assert.deepEqual(await find("needs-you"), [failed]);
-  assert.deepEqual(await find("waiting"), [waiting, retrying]);
+  assert.deepEqual(await find("waiting"), [delivering, waiting, retrying]);
   assert.deepEqual(await find("delivered"), [late, delivered]);
-  assert.deepEqual((await list()).counts, { "needs-you": 1, waiting: 2, delivered: 2, "not-sent": 0 });
+  assert.deepEqual((await list()).counts, { "needs-you": 1, waiting: 3, delivered: 2, "not-sent": 0 });
 
   const { day } = await readOverview();
   const total = Object.fromEntries(OUTCOMES.map((outcome) => [outcome, day.columns.reduce((sum, column) => sum + column[outcome], 0)]));
-  assert.deepEqual(total, { first: 1, later: 1, trying: 2, "needs-you": 1, "not-sent": 0 });
-  assert.deepEqual(day.sources, [{ id: custom.id, events: 5 }]);
-  assert.equal(day.destinations.reduce((sum, { missing }) => sum + missing, 0), 4);
+  assert.deepEqual(total, { first: 1, later: 1, trying: 3, "needs-you": 1, "not-sent": 0 });
+  assert.deepEqual(day.sources, [{ id: custom.id, events: 6 }]);
+  assert.equal(day.destinations.reduce((sum, { missing }) => sum + missing, 0), 6);
+
+  assert.deepEqual((await list()).events.map(({ deliveries }) => deliveries.map(({ status }) => status)).at(0), ["waiting", "delivering"]);
 
   const { deliveries } = await person.load<EventDetails>(`events/${late}`);
   assert.deepEqual(deliveries.find(({ id }) => id === lateDelivery.id)?.attempts.map(({ number, result }) => ({ number, result })), [

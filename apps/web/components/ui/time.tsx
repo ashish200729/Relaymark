@@ -12,14 +12,17 @@ interface TimeProps {
   iso: string;
   // Adds the day, or adds it only when that is not today.
   withDate?: boolean | "if-not-today";
+  // A time shown nearby. The day is added when this one is on another.
+  near?: string;
   // Leaves out the seconds.
   isShort?: boolean;
 }
 
-function format({ iso, withDate = false, isShort = false }: TimeProps, timeZone?: string): string {
+function format({ iso, withDate = false, near, isShort = false }: TimeProps, timeZone?: string): string {
   const date = new Date(iso);
   const getDay = (of: Date) => of.toLocaleDateString("en-GB", { ...day, timeZone });
-  const needsDay = withDate === "if-not-today" ? getDay(date) !== getDay(new Date()) : withDate;
+  const isOtherDay = (than: Date) => getDay(date) !== getDay(than);
+  const needsDay = near ? isOtherDay(new Date(near)) : withDate === "if-not-today" ? isOtherDay(new Date()) : withDate;
   const time = date.toLocaleTimeString("en-GB", { ...(isShort || (needsDay && withDate !== true) ? clock : exact), timeZone });
   // Joined here: browsers disagree on what goes between a day and a time.
   return needsDay ? `${getDay(date)}, ${time}` : time;

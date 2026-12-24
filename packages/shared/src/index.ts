@@ -33,6 +33,7 @@ export {
   type Attempt,
   type Day,
   type Delivery,
+  type DeliveryDetails,
   type DeliveryStatus,
   type EventDetails,
   type EventFilter,

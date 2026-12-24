@@ -1,10 +1,10 @@
 "use client";
 
-import type { Overview as OverviewData } from "@relaymark/shared";
+import type { Destination, Overview as OverviewData } from "@relaymark/shared";
 import { useRouter } from "next/navigation";
 import { EventTable } from "@/components/events/event-table";
 import { ButtonLink } from "@/components/ui/button";
-import { formatCount } from "@/lib/format";
+import { formatCount, formatNames } from "@/lib/format";
 import { LIVE_MS, useLive } from "@/lib/use-live";
 import { Activity, addUp, getTotal } from "./activity";
 import { ConnectAlert } from "./connect-alert";
@@ -40,7 +40,26 @@ function Start() {
   );
 }
 
-function State({ day, latest }: OverviewData) {
+// Why some events have not arrived yet, and what happens next.
+function WhatHoldsThemUp({ day, isDelivering }: Pick<OverviewData, "day" | "isDelivering">) {
+  const { destinations } = useWorkspace();
+  if (!isDelivering) return "Relaymark is not sending anything right now. Everything that arrives is saved, and goes out as soon as it can send again.";
+
+  const missing = day.destinations.filter((each) => each.missing > 0);
+  const find = (isWanted: (destination: Destination) => boolean) =>
+    destinations.filter((destination) => isWanted(destination) && missing.some(({ id }) => id === destination.id)).map(({ name }) => name);
+  const disabled = find(({ isEnabled }) => !isEnabled);
+  const refusing = find(({ id, isEnabled }) => isEnabled && missing.some((each) => each.id === id && each.status === "retrying"));
+  if (refusing.length > 0) {
+    return `${formatNames(refusing, "destination")} did not accept everything. Relaymark keeps trying by itself.`;
+  }
+  if (disabled.length > 0) {
+    return `${formatNames(disabled, "destination")} ${disabled.length === 1 ? "is" : "are"} disabled. What is meant for ${disabled.length === 1 ? "it" : "them"} is kept, and sent once you enable ${disabled.length === 1 ? "it" : "them"}.`;
+  }
+  return "They are being sent right now.";
+}
+
+function State({ day, latest, isDelivering }: OverviewData) {
   if (latest.length === 0) return <Start />;
 
   const total = addUp(day.columns);
@@ -64,8 +83,8 @@ function State({ day, latest }: OverviewData) {
   }
   if (total.trying > 0) {
     return (
-      <Intro rest={total.trying === all ? "Waiting to be sent." : `${formatCount(total.trying, "is", "are")} waiting to be sent.`} title={`${formatCount(all, "event")} saved.`}>
-        Relaymark does not deliver events yet. Everything that arrives is kept, and waits for each destination it goes to.
+      <Intro rest="Nothing needs you yet." title={`${formatCount(total.trying, "event")} ${total.trying === 1 ? "is" : "are"} on the way.`}>
+        <WhatHoldsThemUp day={day} isDelivering={isDelivering} />
       </Intro>
     );
   }

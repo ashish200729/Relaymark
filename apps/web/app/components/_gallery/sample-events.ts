@@ -106,6 +106,7 @@ function makeDelivery(id: string, app: string, status: DeliveryStatus, offset: n
   const results: Record<DeliveryStatus, [number, number, AttemptResult][]> = {
     delivered: [[0, 180, ok]],
     waiting: [],
+    delivering: [],
     "not-sent": [],
     retrying: [[0, 10_000, timedOut]],
     "needs-you": [

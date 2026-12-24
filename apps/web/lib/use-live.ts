@@ -7,8 +7,8 @@ export const LIVE_MS = 5_000;
 
 // Does something now, and again a while after it finished. It rests while the tab
 // is hidden, and starts at once when someone comes back. A different key starts
-// it again.
-export function useWhileVisible(work: (signal: AbortSignal) => Promise<void>, everyMs: number | undefined, key = "") {
+// it again. Work that returns "done" is not repeated.
+export function useWhileVisible(work: (signal: AbortSignal) => Promise<void | "done">, everyMs: number | undefined, key = "") {
   const run = useEffectEvent(work);
   useEffect(() => {
     const stop = new AbortController();
@@ -19,9 +19,9 @@ export function useWhileVisible(work: (signal: AbortSignal) => Promise<void>, ev
       if (isRunning || document.visibilityState === "hidden") return;
       clearTimeout(timer);
       isRunning = true;
-      await run(stop.signal);
+      const end = await run(stop.signal);
       isRunning = false;
-      if (everyMs !== undefined && !stop.signal.aborted) timer = setTimeout(() => void start(), everyMs);
+      if (end !== "done" && everyMs !== undefined && !stop.signal.aborted) timer = setTimeout(() => void start(), everyMs);
     }
 
     void start();
@@ -44,8 +44,8 @@ export interface Live<Data> {
 }
 
 // Reads something and keeps it fresh. Without a path it reads nothing. Leave out
-// the time for something that does not change.
-export function useLive<Data>(path: ApiPath | undefined, everyMs?: number): Live<Data> {
+// the time for something that does not change, or say when it no longer will.
+export function useLive<Data>(path: ApiPath | undefined, everyMs?: number, isFinal?: (data: Data) => boolean): Live<Data> {
   const [answer, setAnswer] = useState<{ path: ApiPath; data: Data }>();
   const [problem, setProblem] = useState<{ path: ApiPath; failure: RequestFailure }>();
   const [tries, setTries] = useState(0);
@@ -56,7 +56,9 @@ export function useLive<Data>(path: ApiPath | undefined, everyMs?: number): Live
       const result = await readData<Data>(path, signal);
       if (signal.aborted) return;
       setProblem(result.failure && { path, failure: result.failure });
-      if (!result.failure) setAnswer({ path, data: result.data });
+      if (result.failure) return;
+      setAnswer({ path, data: result.data });
+      if (isFinal?.(result.data)) return "done";
     },
     everyMs,
     `${path} ${tries}`,

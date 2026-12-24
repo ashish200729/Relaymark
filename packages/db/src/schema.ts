@@ -197,7 +197,11 @@ export const events = pgTable(
   ],
 );
 
-export const DELIVERY_STATES = ["pending", "retrying", "delivered", "failed"] as const;
+// "delivering" is while a request is on its way, and "failed" is when Relaymark
+// has given up.
+export const DELIVERY_STATES = ["pending", "delivering", "retrying", "delivered", "failed"] as const;
+// Still on its way.
+export const OPEN_STATES = ["pending", "delivering", "retrying"] as const;
 
 // One event on its way to one app. Saved together with the event, so an event
 // can never be left without the deliveries it needs.
@@ -211,12 +215,28 @@ export const deliveries = pgTable(
     appId: uuid("app_id").references(() => apps.id, { onDelete: "set null" }),
     appName: text("app_name").notNull(),
     state: text("state", { enum: DELIVERY_STATES }).notNull().default("pending"),
+    // The one job in the queue that may make the next attempt. Any other job for
+    // this delivery is an old one, and does nothing.
+    jobId: uuid("job_id"),
+    // How many attempts were started.
+    attempts: integer("attempts").notNull().default(0),
+    // The time to keep trying is counted from here.
+    firstAttemptAt: time("first_attempt_at"),
+    nextAttemptAt: time("next_attempt_at"),
     createdAt: time("created_at").notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("deliveries_event_app_idx").on(table.eventId, table.appId), index("deliveries_app_id_idx").on(table.appId)],
+  (table) => [
+    uniqueIndex("deliveries_event_app_idx").on(table.eventId, table.appId),
+    index("deliveries_app_id_idx").on(table.appId),
+    // Small, because most deliveries are done.
+    index("deliveries_open_idx")
+      .on(table.appId)
+      .where(sql.raw(`state in (${OPEN_STATES.map((state) => `'${state}'`).join(", ")})`)),
+  ],
 );
 
-// Each time we tried to deliver, and what came back. The worker fills this in.
+// Each time we tried to deliver. The worker saves it before the request, so a
+// request is never made without a trace, and adds what came back after.
 export const deliveryAttempts = pgTable(
   "delivery_attempts",
   {
@@ -226,14 +246,16 @@ export const deliveryAttempts = pgTable(
       .references(() => deliveries.id, { onDelete: "cascade" }),
     number: integer("number").notNull(),
     startedAt: time("started_at").notNull(),
-    durationMs: integer("duration_ms").notNull(),
-    // Either what the app answered, or why there was no answer.
+    // Empty when the worker stopped before it could tell.
+    durationMs: integer("duration_ms"),
+    // Either what the app answered, or why there was no answer. Neither while the
+    // request is on its way.
     responseStatus: integer("response_status"),
     responseBody: text("response_body"),
     error: text("error"),
   },
   (table) => [
     uniqueIndex("delivery_attempts_delivery_number_idx").on(table.deliveryId, table.number),
-    check("delivery_attempts_outcome_check", sql`(${table.responseStatus} is null) <> (${table.error} is null)`),
+    check("delivery_attempts_outcome_check", sql`num_nonnulls(${table.responseStatus}, ${table.error}) <= 1`),
   ],
 );

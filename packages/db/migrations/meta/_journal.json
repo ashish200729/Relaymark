@@ -43,6 +43,13 @@
       "when": 1798084977477,
       "tag": "0005_add_events",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798088366861,
+      "tag": "0006_add_delivery_attempts",
+      "breakpoints": true
     }
   ]
 }

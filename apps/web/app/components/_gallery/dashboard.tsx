@@ -63,6 +63,7 @@ const connections: Connections = {
 const outcomes: DeliveryStatus[][] = [
   ["delivered"],
   ["delivered", "delivered"],
+  ["delivering", "delivered"],
   ["retrying", "delivered"],
   ["needs-you", "delivered"],
   ["waiting", "retrying", "needs-you"],

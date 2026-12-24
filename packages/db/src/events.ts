@@ -19,8 +19,8 @@ const deliveryStatus = sql<DeliveryStatus>`case
   when ${deliveries.state} = 'delivered' then 'delivered'
   when ${deliveries.appId} is null then 'not-sent'
   when ${deliveries.state} = 'failed' then 'needs-you'
-  when ${deliveries.state} = 'retrying' then 'retrying'
-  else 'waiting'
+  when ${deliveries.state} = 'pending' then 'waiting'
+  else ${deliveries.state}
 end`;
 
 const byUrgency = sql.raw(`array[${DELIVERY_STATUSES.map((status) => `'${status}'`).join(", ")}]`);
@@ -31,7 +31,7 @@ const eventStatus = sql<DeliveryStatus>`(select ${mostUrgent} from ${deliveries}
 
 const statusesOf: Record<EventFilter, DeliveryStatus[]> = {
   "needs-you": ["needs-you"],
-  waiting: ["waiting", "retrying"],
+  waiting: ["waiting", "delivering", "retrying"],
   delivered: ["delivered"],
   "not-sent": ["not-sent"],
 };
@@ -56,6 +56,9 @@ const listedDelivery = {
   destinationId: deliveries.appId,
   app: sql<string>`coalesce(${apps.name}, ${deliveries.appName})`,
   status: deliveryStatus,
+  // Nothing is sent to an app that is disabled or gone, whatever was planned.
+  nextAttemptAt: sql<Date | null>`case when ${apps.isEnabled} then ${deliveries.nextAttemptAt} end`.mapWith(deliveries.nextAttemptAt),
+  triesUntil: sql<Date | null>`${deliveries.firstAttemptAt} + make_interval(hours => ${apps.retryHours})`.mapWith(deliveries.firstAttemptAt),
 };
 
 const readDeliveries = (db: Database, eventIds: string[]) =>
@@ -205,11 +208,8 @@ export async function readEvent(db: Database, ownerId: string, eventId: string, 
 }
 
 // A part of its own: Drizzle leaves out the table names in a column that is
-// written in one piece, and then "id" could be any of the three.
-const neededAnotherTry = sql`exists (
-  select 1 from ${deliveryAttempts} join ${deliveries} on ${deliveries.id} = ${deliveryAttempts.deliveryId}
-  where ${deliveries.eventId} = ${events.id} and ${deliveryAttempts.number} > 1
-)`;
+// written in one piece, and then "id" could be either of the two.
+const neededAnotherTry = sql`exists (select 1 from ${deliveries} where ${deliveries.eventId} = ${events.id} and ${deliveries.attempts} > 1)`;
 
 const outcome = sql<Outcome>`case ${eventStatus}
   when 'needs-you' then 'needs-you'

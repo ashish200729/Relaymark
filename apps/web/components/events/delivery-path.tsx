@@ -10,6 +10,7 @@ import { describeResult, type Delivery, type WebhookEvent } from "./types";
 // it arrived, dashed means still trying, and a stopped line never got there.
 const lines: Record<DeliveryStatus, string> = {
   delivered: "border-t border-control",
+  delivering: "border-t border-soft-foreground",
   waiting: "border-t border-dotted border-control",
   retrying: "border-t border-dashed border-waiting",
   "needs-you": "border-t-2 border-attention",
@@ -40,18 +41,26 @@ function Stop({ title, isFirst = false, children }: { title: string; isFirst?: b
 
 export function describeDelivery(delivery: Delivery): ReactNode {
   if (delivery.status === "not-sent") return "This destination was deleted before the event reached it";
+  if (delivery.isPaused) return "Paused, because this destination is disabled";
   const last = delivery.attempts.at(-1);
   if (!last) return "Not tried yet";
   const tries = formatCount(delivery.attempts.length, "try", "tries");
+  if (delivery.status === "delivering") return `Try ${last.number} is on its way`;
   if (delivery.nextAttemptAt) {
     return (
       <>
-        {tries}, next at <Time iso={delivery.nextAttemptAt} />
+        {tries}, next at <Time iso={delivery.nextAttemptAt} near={last.startedAt} />
+        {delivery.triesUntil && (
+          <>
+            . Keeps trying until <Time iso={delivery.triesUntil} isShort near={last.startedAt} />
+          </>
+        )}
       </>
     );
   }
-  if (delivery.status === "delivered") return `${tries}, answered in ${formatDuration(last.durationMs)}`;
-  return `${tries}, last answer: ${describeResult(last.result)}`;
+  if (delivery.status === "delivered") return `${tries}, answered in ${formatDuration(last.durationMs ?? 0)}`;
+  if (delivery.status === "needs-you") return `Gave up after ${tries}. Last answer: ${describeResult(last.result)}`;
+  return tries;
 }
 
 interface BranchProps {

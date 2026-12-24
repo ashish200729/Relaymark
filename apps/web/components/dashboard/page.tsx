@@ -38,7 +38,7 @@ export function DashboardPage({ title, parent, actions, isFilled = false, isSamp
           {isSample && (
             <span
               className="rounded-full border border-dashed border-border-strong px-2.5 text-xs/6 text-muted-foreground"
-              title="Delivering events is not built yet. The events on this page are made up and stay in this tab. The Events page shows the ones that really arrived."
+              title="This page is not built yet. The events on it are made up and stay in this tab. The Events page shows the ones that really arrived."
             >
               Sample data
             </span>

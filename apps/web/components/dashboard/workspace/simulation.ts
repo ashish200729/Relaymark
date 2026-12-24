@@ -18,7 +18,7 @@ import {
 import type { Behaviours, SampleDelivery, SampleEvent, DashboardSource, Incident } from "./types";
 
 // Delivers sample events in the browser, so sending, failing and resending can
-// be tried before the real worker exists. Nothing here leaves the page.
+// be tried before the playground really does it. Nothing here leaves the page.
 export interface Simulation {
   events: SampleEvent[];
   incidents: Incident[];

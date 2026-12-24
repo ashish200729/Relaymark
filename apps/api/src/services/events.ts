@@ -4,6 +4,7 @@ import {
   readDay,
   readEvent,
   readLatest,
+  readWorkerStatus,
   type Database,
   type EventQuery,
   type EventRow,
@@ -13,6 +14,7 @@ import {
   EVENTS_PER_PAGE,
   OUTCOMES,
   type Attempt,
+  type AttemptResult,
   type EventDetails,
   type EventPage,
   type OutcomeCounts,
@@ -35,16 +37,18 @@ const describeEvent = ({ sourceName, receivedAt, deliveries, ...event }: EventRo
   deliveries: deliveries.map(({ id, destinationId, app, status }) => ({ id, destinationId, app, status })),
 });
 
+function describeResult(status: number | null, body: string | null, error: string | null): AttemptResult | null {
+  if (status !== null) return { kind: "response", status, body: body ?? "" };
+  return error === null ? null : { kind: "no-response", reason: error };
+}
+
 type AttemptRow = NonNullable<Awaited<ReturnType<typeof readEvent>>>["deliveries"][number]["attempts"][number];
 
 const describeAttempt = ({ number, startedAt, durationMs, responseStatus, responseBody, error }: AttemptRow): Attempt => ({
   number,
   startedAt: startedAt.toISOString(),
   durationMs,
-  result:
-    responseStatus === null
-      ? { kind: "no-response", reason: error ?? "No answer" }
-      : { kind: "response", status: responseStatus, body: responseBody ?? "" },
+  result: describeResult(responseStatus, responseBody, error),
 });
 
 const noOutcomes = () => Object.fromEntries(OUTCOMES.map((outcome) => [outcome, 0])) as OutcomeCounts;
@@ -71,18 +75,24 @@ export function createEventsService({ db }: { db: Database }) {
         headers: getHeadersToShow(headers),
         payload: body.toString("utf8"),
         payloadBytes: bodyBytes,
-        deliveries: sent.deliveries.map((delivery, index) => ({
-          ...delivery,
-          attempts: (deliveries[index]?.attempts ?? []).map(describeAttempt),
+        deliveries: deliveries.map(({ id, destinationId, app, status, attempts, nextAttemptAt, triesUntil }) => ({
+          id,
+          destinationId,
+          app,
+          status,
+          attempts: attempts.map(describeAttempt),
+          nextAttemptAt: nextAttemptAt?.toISOString() ?? null,
+          triesUntil: triesUntil?.toISOString() ?? null,
         })),
         related: related.map(describeEvent),
       };
     },
 
     async readOverview(ownerId: string): Promise<Overview> {
-      const [{ endsAt, counts, destinations }, latest] = await Promise.all([
+      const [{ endsAt, counts, destinations }, latest, worker] = await Promise.all([
         readDay(db, ownerId, new Date()),
         readLatest(db, ownerId, LATEST),
+        readWorkerStatus(db),
       ]);
       const columns = Array.from({ length: DAY_COLUMNS }, noOutcomes);
       const bySource = new Map<string, number>();
@@ -99,6 +109,7 @@ export function createEventsService({ db }: { db: Database }) {
           sources: [...bySource].map(([id, events]) => ({ id, events })),
           destinations,
         },
+        isDelivering: worker === "running",
         latest: latest.map(describeEvent),
       };
     },
