@@ -101,6 +101,7 @@ test("what Relaymark gave up on comes first, and leads to where it can be fixed"
   await page.keyboard.press("Enter");
   await page.waitForURL("**/dashboard/incidents/*");
   await expect(list(page)).toBeHidden();
+  await expect(headline(page)).toHaveText("Test app did not answer. 1 event has not arrived.");
 
   await page.goto("/dashboard");
   await page.getByRole("link", { name: "See what needs you" }).click();
