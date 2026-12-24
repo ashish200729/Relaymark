@@ -1,6 +1,6 @@
 "use client";
 
-import type { DeliveryStatus, Source } from "@relaymark/shared";
+import type { DeliveryStatus, Replay, Source } from "@relaymark/shared";
 import { useEffect, useState } from "react";
 import { AttemptHistory } from "@/components/events/attempt-history";
 import { DeliveryPath } from "@/components/events/delivery-path";
@@ -15,7 +15,6 @@ import { SidePanel } from "@/components/ui/dialog";
 import { EmptyState, LoadMore } from "@/components/ui/feedback";
 import { SearchInput } from "@/components/ui/field";
 import { FilterPills } from "@/components/ui/filter-pills";
-import { useToast } from "@/components/ui/toast";
 import { formatCount } from "@/lib/format";
 import { events, longPayload, paymentEvent } from "./sample-events";
 import { Example, Section } from "./section";
@@ -49,28 +48,26 @@ function EventList() {
   const [search, setSearch] = useState("");
   const [shown, setShown] = useState(PAGE_SIZE);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
-  const [progress, setProgress] = useState<{ done: number; total: number }>();
+  const [replay, setReplay] = useState<Replay>();
   const [opened, setOpened] = useState<WebhookEvent>();
   const [panelOpen, setPanelOpen] = useState(false);
-  const showToast = useToast();
 
   const found = events.filter((event) => `${event.type} ${event.source}`.toLowerCase().includes(search.toLowerCase()));
   const matching = found.filter((event) => hasStatus(event, filter));
 
   useEffect(() => {
-    if (!progress) return;
+    if (!replay?.waiting) return;
     const timer = setTimeout(() => {
-      if (progress.done < progress.total) {
-        const step = Math.ceil(progress.total / 12);
-        setProgress({ ...progress, done: Math.min(progress.done + step, progress.total) });
-      } else {
-        setProgress(undefined);
-        setSelectedIds(new Set());
-        showToast({ title: `Sample: ${formatCount(progress.total, "event")} resent` });
-      }
+      const step = Math.min(Math.ceil(replay.total / 12), replay.waiting);
+      setReplay({ ...replay, waiting: replay.waiting - step, delivered: replay.delivered + step });
     }, 200);
     return () => clearTimeout(timer);
-  }, [progress, showToast]);
+  }, [replay]);
+
+  function resend() {
+    setReplay({ id: "sample", at: "", total: selectedIds.size, waiting: selectedIds.size, delivered: 0, retrying: 0, needsYou: 0 });
+    setSelectedIds(new Set());
+  }
 
   function changeFilter(next: Filter) {
     setFilter(next);
@@ -144,14 +141,34 @@ function EventList() {
           </EmptyState>
         </div>
       )}
-      <RecoveryBar
-        matching={matching.length}
-        onClear={() => setSelectedIds(new Set())}
-        onResend={() => setProgress({ done: 0, total: selectedIds.size })}
-        onSelectAll={() => setSelectedIds(new Set(matching.map((event) => event.id)))}
-        progress={progress}
-        selected={selectedIds.size}
-      />
+      <div className="pointer-events-none sticky bottom-4 z-10">
+        <RecoveryBar
+          onDismiss={() => setReplay(undefined)}
+          replay={replay}
+          selection={
+            selectedIds.size > 0
+              ? {
+                  label: `${formatCount(selectedIds.size, "event")} selected`,
+                  actions: (
+                    <>
+                      {selectedIds.size < matching.length && (
+                        <Button onClick={() => setSelectedIds(new Set(matching.map((event) => event.id)))} size="sm" variant="inverseGhost">
+                          Select all {matching.length}
+                        </Button>
+                      )}
+                      <Button onClick={() => setSelectedIds(new Set())} size="sm" variant="inverseGhost">
+                        Clear
+                      </Button>
+                      <Button icon="retry" onClick={resend} size="sm" variant="inverse">
+                        Resend
+                      </Button>
+                    </>
+                  ),
+                }
+              : undefined
+          }
+        />
+      </div>
       <SidePanel onClose={() => setPanelOpen(false)} open={panelOpen} title={opened?.type ?? "Event"}>
         {opened && (
           <div className="flex flex-col gap-6">

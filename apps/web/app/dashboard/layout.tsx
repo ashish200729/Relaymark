@@ -4,6 +4,7 @@ import { DashboardSkeleton } from "@/components/dashboard/page";
 import { getThisMinute } from "@/components/dashboard/sample-events";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { SamplesProvider } from "@/components/dashboard/workspace/samples";
+import { ReplayBar, ReplayProvider } from "@/components/recovery/replays";
 import { WorkspaceProvider } from "@/components/dashboard/workspace/workspace";
 import { requireConnections, requireSetup, requireUser } from "@/lib/require-user";
 import { readOrder, SECTION_ORDER_COOKIE, SOURCE_ORDER_COOKIE } from "@/lib/source-order";
@@ -26,11 +27,14 @@ async function LoadedDashboard({ children }: { children: ReactNode }) {
       <SamplesProvider now={getThisMinute()}>
         {/* The page is a sheet laid on the background, and only the sheet scrolls. */}
         <main
-          className="flex min-w-0 flex-1 flex-col bg-card lg:my-2 lg:mr-2 lg:overflow-hidden lg:rounded-2xl lg:border"
+          className="flex min-w-0 flex-1 flex-col bg-card lg:relative lg:my-2 lg:mr-2 lg:overflow-hidden lg:rounded-2xl lg:border"
           id="content"
           tabIndex={-1}
         >
-          {children}
+          <ReplayProvider>
+            {children}
+            <ReplayBar />
+          </ReplayProvider>
         </main>
       </SamplesProvider>
     </WorkspaceProvider>

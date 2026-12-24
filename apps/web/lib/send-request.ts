@@ -52,6 +52,10 @@ export function explainFailure({ code, retryAfterSeconds }: RequestFailure): { t
       return { title: "This was changed somewhere else", advice: "Reload the page to see the latest." };
     case "limit-reached":
       return { title: "This project is full", advice: "Delete one you no longer use, then add this one." };
+    case "nothing-to-send":
+      return { title: "Nothing left to send", advice: "It arrived, or is already on its way." };
+    case "destination-disabled":
+      return { title: "This destination is disabled", advice: "Enable it first, then resend." };
     default:
       return { title: "Something went wrong on our side", advice: "Try again in a moment." };
   }
