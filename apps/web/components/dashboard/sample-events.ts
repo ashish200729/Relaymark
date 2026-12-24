@@ -1,5 +1,5 @@
-import type { Attempt, AttemptResult, Destination, SourceKind } from "@relaymark/shared";
-import { isSuccess } from "@/components/events/types";
+import type { AttemptResult, Destination, SourceKind } from "@relaymark/shared";
+import { isSuccess, type ShownAttempt } from "@/components/events/types";
 import {
   createRandom,
   makeChecks,
@@ -143,7 +143,7 @@ function deliver(random: Random, id: string, type: string, receivedAt: number, n
         incident.destinationId === to.id && startedAt >= from && startedAt < until && (!only || only === type),
     );
     const isHiccup = hasHiccup && delivery.attempts.length === 0;
-    const attempt: Attempt = {
+    const attempt: ShownAttempt = {
       number: delivery.attempts.length + 1,
       startedAt: new Date(startedAt).toISOString(),
       durationMs: Math.round((problem?.durationMs ?? 110) + random() * 150),

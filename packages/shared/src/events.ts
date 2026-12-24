@@ -32,6 +32,8 @@ export interface Attempt {
   // Empty while there is no answer yet, or when Relaymark stopped before it came.
   durationMs: number | null;
   result: AttemptResult | null;
+  // Someone asked for it, or it follows from one that someone asked for.
+  isManual: boolean;
 }
 
 // One event on its way to one destination.
@@ -63,6 +65,8 @@ export interface SavedEvent {
   customer: string | null;
   // What ties events together, such as an order number.
   reference: string | null;
+  // Made by the playground. It took the same way as any other event.
+  isSimulated: boolean;
   receivedAt: string;
   deliveries: Delivery[];
 }

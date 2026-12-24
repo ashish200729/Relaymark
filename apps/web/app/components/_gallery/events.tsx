@@ -20,7 +20,7 @@ import { formatCount } from "@/lib/format";
 import { events, longPayload, paymentEvent } from "./sample-events";
 import { Example, Section } from "./section";
 
-const signal: Source = { id: "", kind: "stripe", name: null, address: "", hasSecret: true, isConnected: false, lastRefusal: null };
+const signal: Source = { id: "", kind: "stripe", name: null, address: "", hasSecret: true, isConnected: false, isSimulated: false, lastRefusal: null };
 const signals: Source[] = [
   signal,
   { ...signal, isConnected: true },

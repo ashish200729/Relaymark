@@ -8,8 +8,9 @@ import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { createTestDatabase } from "@relaymark/db/testing";
 
-const WEB_PORT = 3100;
-const API_PORT = 4100;
+// Another copy of the tests can run at the same time on ports of its own.
+const WEB_PORT = Number(process.env.BROWSER_TEST_PORT ?? 3100);
+const API_PORT = WEB_PORT + 1_000;
 export const WEB_URL = `http://localhost:${WEB_PORT}`;
 
 const root = join(import.meta.dirname, "..", "..");

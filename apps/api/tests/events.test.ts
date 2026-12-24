@@ -66,7 +66,7 @@ test("events can be found by what someone knows about them", async () => {
   assert.deepEqual(await search(`q=${apron}`), [apron]);
   assert.deepEqual(await search("q=CUSTOM"), [apron, mug], "a source nobody named is found by its kind");
   assert.deepEqual(await search("q=nothing"), []);
-  assert.deepEqual(await search(`source=${custom.id}&to=${shop.id}&status=waiting`), [apron, mug]);
+  assert.deepEqual(await search(`source=${custom.id}&destination=${shop.id}&status=waiting`), [apron, mug]);
   assert.deepEqual(await search(`source=${randomUUID()}`), []);
   assert.deepEqual(await search("status=delivered"), []);
 });
@@ -86,7 +86,7 @@ test("nobody can see the events of someone else", async () => {
 
   assert.deepEqual((await mine.list()).events.map((event) => event.id), [own]);
   assert.deepEqual((await mine.list(`source=${theirs.custom.id}`)).events, []);
-  assert.deepEqual((await mine.list(`to=${theirs.shop.id}`)).events, []);
+  assert.deepEqual((await mine.list(`destination=${theirs.shop.id}`)).events, []);
   assert.deepEqual((await mine.readOverview()).latest.map((event) => event.id), [own]);
   await assertRefused(mine.person.get(`events/${id}`), 404);
   await assertRefused(mine.person.get(`events/${randomUUID()}`), 404);

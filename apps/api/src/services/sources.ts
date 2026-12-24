@@ -4,7 +4,7 @@ import { checkSecret, needsSecret, SOURCE_KINDS, type Source } from "@relaymark/
 import { RequestError } from "../lib/request-error.ts";
 
 // What the web app may know about a source. The secret is not part of it.
-export const describeSource = ({ id, kind, name, token, secret, connectedAt, lastRefusal }: SourceRow, webUrl: string): Source => ({
+export const describeSource = ({ id, kind, name, token, secret, connectedAt, lastRefusal, isSimulated }: SourceRow, webUrl: string): Source => ({
   id,
   kind,
   name,
@@ -12,6 +12,7 @@ export const describeSource = ({ id, kind, name, token, secret, connectedAt, las
   hasSecret: secret !== null,
   isConnected: connectedAt !== null,
   lastRefusal,
+  isSimulated,
 });
 
 // The ones picked together during setup were saved at the same moment, so they go

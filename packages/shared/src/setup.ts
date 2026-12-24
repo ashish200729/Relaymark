@@ -14,6 +14,8 @@ export interface Source {
   hasSecret: boolean;
   // An event has arrived, so the address and the secret are right.
   isConnected: boolean;
+  // Made by the playground, and only for it.
+  isSimulated: boolean;
   // The last event we refused, until one is accepted.
   lastRefusal: Refusal | null;
 }

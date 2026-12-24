@@ -4,6 +4,7 @@ import { Row, Td, Th } from "@/components/ui/table";
 import { Time } from "@/components/ui/time";
 import { cx } from "@/lib/cx";
 import { RouteStatus } from "./route-mark";
+import { SimulatedTag } from "./simulated-tag";
 import { SourceGlyph } from "./source-kinds";
 import type { EventSummary } from "./types";
 
@@ -109,6 +110,7 @@ export function EventTable<Event extends EventSummary>({ events, selection, open
                       </Link>
                       <p className="flex gap-2 text-xs/5 text-muted-foreground @3xl:hidden">
                         <span className={cx("truncate", event.summary && "font-mono")}>{event.summary ? event.type : event.source}</span>
+                        {event.isSimulated && <SimulatedTag />}
                         <span className="@xl:hidden">
                           <Time iso={event.receivedAt} isShort withDate="if-not-today" />
                         </span>
@@ -116,7 +118,12 @@ export function EventTable<Event extends EventSummary>({ events, selection, open
                     </div>
                   </div>
                 </Td>
-                <Td className="hidden truncate font-mono text-xs text-muted-foreground @3xl:table-cell">{event.type}</Td>
+                <Td className="hidden font-mono text-xs text-muted-foreground @3xl:table-cell">
+                  <span className="flex items-center gap-2">
+                    <span className="truncate">{event.type}</span>
+                    {event.isSimulated && <SimulatedTag />}
+                  </span>
+                </Td>
                 <Td>
                   <RouteStatus deliveries={event.deliveries} />
                 </Td>

@@ -1,5 +1,5 @@
-import type { Attempt, AttemptResult, Destination, TestAppBehaviour as Behaviour } from "@relaymark/shared";
-import { isSuccess } from "@/components/events/types";
+import type { AttemptResult, Destination, TestAppBehaviour as Behaviour } from "@relaymark/shared";
+import { isSuccess, type ShownAttempt } from "@/components/events/types";
 import { getDestinationsFor, getSending } from "../find-routes";
 import { answers, makeEvent, RETRY_WAITS } from "../sample-events";
 import {
@@ -59,7 +59,7 @@ export const getNextAnswer = ({ events }: Simulation) =>
 function answer(event: SampleEvent, delivery: SampleDelivery, behaviour: Behaviour): SampleDelivery {
   const { nextAttemptAt, answerAt = 0, ...rest } = delivery;
   const startedAt = Date.parse(nextAttemptAt ?? event.receivedAt);
-  const attempt: Attempt = {
+  const attempt: ShownAttempt = {
     number: delivery.attempts.length + 1,
     startedAt: new Date(startedAt).toISOString(),
     durationMs: answerAt - startedAt,

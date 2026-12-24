@@ -49,6 +49,7 @@ const connections: Connections = {
     hasSecret: true,
     isConnected: true,
     lastRefusal: null,
+    isSimulated: false,
     isEnabled: true,
     destinationIds: kind === "github" ? ["shop"] : ["shop", "fulfilment"],
   })),

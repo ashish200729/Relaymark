@@ -1,7 +1,7 @@
 // Made-up events with awkward shapes on purpose: long names, huge and empty
 // payloads, many tries, many apps and no apps.
-import type { Attempt, AttemptResult, DeliveryStatus } from "@relaymark/shared";
-import type { Delivery, WebhookEvent } from "@/components/events/types";
+import type { AttemptResult, DeliveryStatus } from "@relaymark/shared";
+import type { Delivery, ShownAttempt, WebhookEvent } from "@/components/events/types";
 
 const start = Date.parse("2026-12-22T20:44:07Z");
 const at = (seconds: number) => new Date(start + seconds * 1_000).toISOString();
@@ -15,7 +15,7 @@ const ok: AttemptResult = { kind: "response", status: 200, body: '{"received":tr
 const timedOut: AttemptResult = { kind: "no-response", reason: "No answer within 10 seconds" };
 const refused: AttemptResult = { kind: "no-response", reason: "Couldn’t connect" };
 
-function makeAttempts(offset: number, results: [wait: number, durationMs: number, result: AttemptResult][]): Attempt[] {
+function makeAttempts(offset: number, results: [wait: number, durationMs: number, result: AttemptResult][]): ShownAttempt[] {
   let elapsed = offset;
   return results.map(([wait, durationMs, result], index) => {
     elapsed += wait;

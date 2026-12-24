@@ -1,11 +1,10 @@
-import type { Attempt } from "@relaymark/shared";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Time } from "@/components/ui/time";
 import { cx } from "@/lib/cx";
 import { formatDuration } from "@/lib/format";
-import { describeResult, isSuccess } from "./types";
+import { describeResult, isSuccess, type ShownAttempt } from "./types";
 
-function getWaitBefore(attempt: Attempt, previous: Attempt | undefined): string | undefined {
+function getWaitBefore(attempt: ShownAttempt, previous: ShownAttempt | undefined): string | undefined {
   // Without its length, nobody knows when the one before ended.
   if (!previous || previous.durationMs === null) return undefined;
   const previousEnd = Date.parse(previous.startedAt) + previous.durationMs;
@@ -33,7 +32,7 @@ function Mark({ look }: { look: Look }) {
 
 const row = "grid grid-cols-[1.5rem_1fr] gap-x-2.5 py-3";
 
-function AttemptRow({ attempt, first, waited }: { attempt: Attempt; first: Attempt; waited: string | undefined }) {
+function AttemptRow({ attempt, first, waited }: { attempt: ShownAttempt; first: ShownAttempt; waited: string | undefined }) {
   const { number, startedAt, durationMs, result } = attempt;
   const body = result?.kind === "response" ? result.body : "";
 
@@ -70,7 +69,7 @@ function AttemptRow({ attempt, first, waited }: { attempt: Attempt; first: Attem
 
 // Newest first: what happens next, then the latest answer, because that is what
 // someone fixing a problem looks for.
-export function AttemptHistory({ attempts, nextAttemptAt }: { attempts: Attempt[]; nextAttemptAt?: string | null }) {
+export function AttemptHistory({ attempts, nextAttemptAt }: { attempts: ShownAttempt[]; nextAttemptAt?: string | null }) {
   const [first] = attempts;
   if (!first) {
     return <p className="text-sm text-muted-foreground">Not tried yet.</p>;

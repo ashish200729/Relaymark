@@ -26,7 +26,7 @@ export async function saveEvent(
   source: SourceRow,
   event: NewEvent,
 ): Promise<{ id: string; isDuplicate: boolean }> {
-  const { id: sourceId, projectId, kind, name, secret } = source;
+  const { id: sourceId, projectId, kind, name, secret, isSimulated } = source;
   const addJobs = await queue.open();
   return db.transaction(async (tx) => {
     // The address and the secret work. Unless the secret was replaced since: then
@@ -45,7 +45,7 @@ export async function saveEvent(
 
     const [saved] = await tx
       .insert(events)
-      .values({ ...event, projectId, sourceId, sourceKind: kind, sourceName: name })
+      .values({ ...event, projectId, sourceId, sourceKind: kind, sourceName: name, isSimulated })
       .onConflictDoNothing({ target: [events.sourceId, events.externalId] })
       .returning({ id: events.id });
 

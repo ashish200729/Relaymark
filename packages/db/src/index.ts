@@ -36,6 +36,10 @@ export {
   type WorkerStatus,
 } from "./heartbeat.ts";
 export { consumeJobs, createQueue, type Job, type Queue } from "./queue.ts";
+export * from "./replays.ts";
+export * from "./incidents.ts";
+export * from "./notifications.ts";
+export * from "./playground.ts";
 export { countAttempt, type RateLimit } from "./rate-limit.ts";
 export { getNextAttempt, type Failure } from "./retries.ts";
 export { findSourceByToken, noteRefusal, saveEvent, type NewEvent } from "./receiving.ts";

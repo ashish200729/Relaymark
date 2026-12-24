@@ -7,6 +7,7 @@ import { describeDelivery } from "@/components/events/delivery-path";
 import { EventTable } from "@/components/events/event-table";
 import { PayloadViewer } from "@/components/events/payload-viewer";
 import { RouteMark, statusWords } from "@/components/events/route-mark";
+import { SimulatedTag } from "@/components/events/simulated-tag";
 import { SourceGlyph } from "@/components/events/source-kinds";
 import type { Delivery, EventSummary, WebhookEvent } from "@/components/events/types";
 import { Button } from "@/components/ui/button";
@@ -139,6 +140,7 @@ export function EventDetail<Related extends EventSummary>({ event, related, getH
           <span>
             {event.source}, <Time iso={event.receivedAt} withDate />
           </span>
+          {event.isSimulated && <SimulatedTag />}
         </p>
         <p className="font-mono text-xs/5 wrap-anywhere">{event.type}</p>
         {event.customer && <p className="wrap-anywhere">{event.customer}</p>}

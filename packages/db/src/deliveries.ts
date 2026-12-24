@@ -2,6 +2,7 @@ import type { AttemptResult } from "@relaymark/shared";
 import { and, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { Database } from "./client.ts";
 import { isQueued, newJobId, type AddJobs, type Job, type Queue } from "./queue.ts";
+import { recordArrival, recordFailure } from "./outages.ts";
 import { getNextAttempt } from "./retries.ts";
 import { apps, deliveries, deliveryAttempts, events, OPEN_STATES, sources } from "./schema.ts";
 import type { Transaction } from "./setup.ts";
@@ -44,13 +45,23 @@ export type DeliveryOutcome = { state: "delivered" | "failed" } | { state: "retr
 async function planNext(
   tx: Transaction,
   addJobs: AddJobs,
-  { delivery: { id, attempts, firstAttemptAt }, app, now }: Locked,
-  retryAfterSeconds?: number,
+  { delivery, app, now }: Locked,
+  { retryAfterSeconds, isOurFault = false }: { retryAfterSeconds?: number; isOurFault?: boolean } = {},
 ): Promise<DeliveryOutcome> {
+  const { id, attempts, earlierAttempts, firstAttemptAt } = delivery;
   const nextAttemptAt =
-    app && getNextAttempt({ attempts, firstAttemptAt: firstAttemptAt ?? now, now, retryHours: app.retryHours, retryAfterSeconds });
+    app &&
+    getNextAttempt({
+      attempts: attempts - earlierAttempts,
+      firstAttemptAt: firstAttemptAt ?? now,
+      now,
+      retryHours: app.retryHours,
+      retryAfterSeconds,
+    });
+  // A worker that stopped says nothing about the app, until there is no time left.
+  if (app && (!isOurFault || !nextAttemptAt)) await recordFailure(tx, delivery, app, now, !nextAttemptAt);
   if (!nextAttemptAt) {
-    await setDelivery(tx, id, { state: "failed", jobId: null });
+    await setDelivery(tx, id, { state: "failed", jobId: null, finishedAt: now });
     return { state: "failed" };
   }
   const jobId = newJobId();
@@ -95,7 +106,7 @@ export async function startAttempt(db: Database, queue: Queue, job: Job): Promis
     // a failure, so an event that stops a worker is not tried again right away.
     if (delivery.state === "delivering") {
       await closeAttempt(tx, delivery, { error: INTERRUPTED });
-      await planNext(tx, addJobs, locked);
+      await planNext(tx, addJobs, locked, { isOurFault: true });
       return undefined;
     }
     // Waits here until its app is enabled again. Then requeueStranded picks it up.
@@ -113,7 +124,7 @@ export async function startAttempt(db: Database, queue: Queue, job: Job): Promis
       firstAttemptAt: delivery.firstAttemptAt ?? now,
       nextAttemptAt: null,
     });
-    await tx.insert(deliveryAttempts).values({ deliveryId: delivery.id, number, startedAt: now });
+    await tx.insert(deliveryAttempts).values({ deliveryId: delivery.id, number, startedAt: now, replayId: delivery.replayId });
     return { number, event, app };
   });
 }
@@ -145,8 +156,10 @@ export async function finishAttempt(
       durationMs,
       ...(result.kind === "response" ? { responseStatus: result.status, responseBody: result.body } : { error: result.reason }),
     });
-    if (!isAccepted(result)) return planNext(tx, addJobs, locked, retryAfterSeconds);
-    await setDelivery(tx, locked.delivery.id, { state: "delivered", jobId: null });
+    if (!isAccepted(result)) return planNext(tx, addJobs, locked, { retryAfterSeconds });
+    const { delivery, app, now } = locked;
+    await setDelivery(tx, delivery.id, { state: "delivered", jobId: null, finishedAt: now });
+    if (app) await recordArrival(tx, delivery, app, now);
     return { state: "delivered" };
   });
 }

@@ -7,12 +7,20 @@ import { authRoutes } from "./routes/auth.ts";
 import { connectionRoutes } from "./routes/connections.ts";
 import { eventRoutes } from "./routes/events.ts";
 import { healthRoutes } from "./routes/health.ts";
+import { incidentRoutes } from "./routes/incidents.ts";
+import { notificationRoutes } from "./routes/notifications.ts";
+import { playgroundRoutes } from "./routes/playground.ts";
 import { receivingRoutes } from "./routes/receiving.ts";
+import { replayRoutes } from "./routes/replays.ts";
 import { setupRoutes } from "./routes/setup.ts";
 import { createAuth, type AuthOptions } from "./services/auth.ts";
 import { createConnectionsService } from "./services/connections.ts";
 import { createEventsService } from "./services/events.ts";
+import { createIncidentsService } from "./services/incidents.ts";
+import { createNotificationsService } from "./services/notifications.ts";
+import { createPlaygroundService } from "./services/playground.ts";
 import { createReceivingService } from "./services/receiving.ts";
+import { createReplaysService } from "./services/replays.ts";
 import { createSetupService } from "./services/setup.ts";
 
 export interface AppOptions extends Omit<AuthOptions, "log"> {
@@ -47,6 +55,10 @@ export function buildApp({ webSecret, secretsKey, sendEvent, logLevel, ...authOp
   app.register(setupRoutes, { auth, setup, webUrl });
   app.register(connectionRoutes, { auth, connections, webUrl });
   app.register(eventRoutes, { auth, events: createEventsService({ db }), webUrl });
+  app.register(replayRoutes, { auth, replays: createReplaysService({ db, queue }), webUrl });
+  app.register(incidentRoutes, { auth, incidents: createIncidentsService({ db }), webUrl });
+  app.register(notificationRoutes, { auth, notifications: createNotificationsService({ db }), webUrl });
+  app.register(playgroundRoutes, { auth, playground: createPlaygroundService({ db, secretBox }), webUrl });
   app.register(receivingRoutes, { receiving: createReceivingService({ db, queue, secretBox, log: app.log }) });
   // Opened early, so the first event does not have to wait for it. When it fails,
   // that event tries again.

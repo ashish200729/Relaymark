@@ -44,11 +44,12 @@ function describeResult(status: number | null, body: string | null, error: strin
 
 type AttemptRow = NonNullable<Awaited<ReturnType<typeof readEvent>>>["deliveries"][number]["attempts"][number];
 
-const describeAttempt = ({ number, startedAt, durationMs, responseStatus, responseBody, error }: AttemptRow): Attempt => ({
+const describeAttempt = ({ number, startedAt, durationMs, responseStatus, responseBody, error, replayId }: AttemptRow): Attempt => ({
   number,
   startedAt: startedAt.toISOString(),
   durationMs,
   result: describeResult(responseStatus, responseBody, error),
+  isManual: replayId !== null,
 });
 
 const noOutcomes = () => Object.fromEntries(OUTCOMES.map((outcome) => [outcome, 0])) as OutcomeCounts;

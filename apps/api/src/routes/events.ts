@@ -9,11 +9,15 @@ import type { EventsService } from "../services/events.ts";
 const listQuery = z
   .object({
     source: z.uuid(),
-    to: z.uuid(),
+    destination: z.uuid(),
     status: z.enum(EVENT_FILTERS),
     // Postgres cannot hold a null character.
     q: z.string().trim().max(200).regex(/^[^\0]*$/),
     before: z.uuid(),
+    incident: z.uuid(),
+    from: z.iso.datetime({ offset: true }).transform((at) => new Date(at)),
+    to: z.iso.datetime({ offset: true }).transform((at) => new Date(at)),
+    simulated: z.literal("1").transform(() => true),
   })
   .partial();
 const one = z.object({ id: z.uuid() });
@@ -31,8 +35,18 @@ export function eventRoutes(app: FastifyInstance, { auth, events, webUrl }: Even
 
   app.get("/api/events", async (request) => {
     const userId = await requireUserId(request);
-    const { source, to, status, q, before } = parse(listQuery, request.query);
-    return events.list(userId, { sourceId: source, destinationId: to, status, search: q, beforeId: before });
+    const { source, destination, status, q, before, incident, from, to, simulated } = parse(listQuery, request.query);
+    return events.list(userId, {
+      sourceId: source,
+      destinationId: destination,
+      incidentId: incident,
+      isSimulated: simulated,
+      from,
+      to,
+      status,
+      search: q,
+      beforeId: before,
+    });
   });
 
   app.get("/api/events/:id", async (request) => {

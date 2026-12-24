@@ -6,7 +6,7 @@ import {
   type EventFilter,
   type Outcome,
 } from "@relaymark/shared";
-import { and, asc, count, desc, eq, inArray, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./client.ts";
 import { apps, deliveries, deliveryAttempts, events, projects, sources } from "./schema.ts";
 
@@ -48,6 +48,7 @@ const listed = {
   customer: events.customer,
   reference: events.reference,
   receivedAt: events.receivedAt,
+  isSimulated: events.isSimulated,
 };
 
 const listedDelivery = {
@@ -90,7 +91,13 @@ export type EventRow = Awaited<ReturnType<typeof listWhere>>[number];
 export interface EventQuery {
   sourceId?: string;
   destinationId?: string;
+  incidentId?: string;
   search?: string;
+  // When it arrived.
+  from?: Date;
+  to?: Date;
+  // Only what the playground made.
+  isSimulated?: boolean;
   status?: EventFilter;
   // The last event of the page before.
   beforeId?: string;
@@ -109,11 +116,17 @@ const searched = [
   sources.name,
 ];
 
-const matches = ({ sourceId, destinationId, search }: EventQuery) => [
+const matches = ({ sourceId, destinationId, incidentId, search, from, to, isSimulated }: EventQuery) => [
   sourceId ? eq(events.sourceId, sourceId) : undefined,
   destinationId
     ? sql`exists (select 1 from ${deliveries} where ${deliveries.eventId} = ${events.id} and ${deliveries.appId} = ${destinationId})`
     : undefined,
+  incidentId
+    ? sql`exists (select 1 from ${deliveries} where ${deliveries.eventId} = ${events.id} and ${deliveries.incidentId} = ${incidentId})`
+    : undefined,
+  from ? gte(events.receivedAt, from) : undefined,
+  to ? lt(events.receivedAt, to) : undefined,
+  isSimulated ? eq(events.isSimulated, true) : undefined,
   // Plain text: someone may be looking for a percent sign.
   search
     ? or(

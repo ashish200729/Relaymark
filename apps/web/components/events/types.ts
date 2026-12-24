@@ -1,12 +1,15 @@
 import { DELIVERY_STATUSES, type Attempt, type AttemptResult, type DeliveryStatus, type SourceKind } from "@relaymark/shared";
 
+// A sample does not say who asked for a try.
+export type ShownAttempt = Omit<Attempt, "isManual"> & Partial<Pick<Attempt, "isManual">>;
+
 // What the event components draw. Both what the API returns and the samples fit
 // these shapes.
 export interface Delivery {
   id: string;
   app: string;
   status: DeliveryStatus;
-  attempts: Attempt[];
+  attempts: ShownAttempt[];
   // Empty when none is planned.
   nextAttemptAt?: string | null;
   // When Relaymark gives up.
@@ -23,6 +26,8 @@ export interface EventSummary {
   type: string;
   // What it means in plain words, such as who paid. Not every event says.
   summary?: string | null;
+  // Made by the playground.
+  isSimulated?: boolean;
   receivedAt: string;
   deliveries: Pick<Delivery, "id" | "status">[];
 }

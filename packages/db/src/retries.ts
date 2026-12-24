@@ -10,7 +10,7 @@ const FIRST_SPREAD = 4;
 const SPREAD = 0.2;
 
 export interface Failure {
-  // How many attempts were made, this one included.
+  // How many attempts were made since the start or the last replay, this one included.
   attempts: number;
   firstAttemptAt: Date;
   now: Date;

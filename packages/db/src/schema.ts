@@ -1,4 +1,4 @@
-import { DEFAULT_RETRY_HOURS, SOURCE_KINDS, TEST_APP_BEHAVIOURS, type Refusal, type TestResult } from "@relaymark/shared";
+import { DEFAULT_RETRY_HOURS, NOTIFICATION_KINDS, SOURCE_KINDS, TEST_APP_BEHAVIOURS, type Refusal, type TestResult } from "@relaymark/shared";
 import { sql } from "drizzle-orm";
 import { boolean, check, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
@@ -123,6 +123,8 @@ export const sources = pgTable(
     // The last event that was refused, until one is accepted.
     lastRefusal: jsonb("last_refusal").$type<Refusal>(),
     isEnabled: boolean("is_enabled").notNull().default(true),
+    // Made by the playground, for made-up events. It never sends to a real address.
+    isSimulated: boolean("is_simulated").notNull().default(false),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (table) => [index("sources_project_id_idx").on(table.projectId)],
@@ -186,6 +188,8 @@ export const events = pgTable(
     headers: jsonb("headers").$type<Record<string, string>>().notNull(),
     // Bytes, not text or JSON: a signature only matches the original.
     body: bytes("body").notNull(),
+    // Its source was one of the playground. Kept here, because it outlives the source.
+    isSimulated: boolean("is_simulated").notNull().default(false),
     // In milliseconds, like the times the web app compares.
     receivedAt: timestamp("received_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
   },
@@ -203,6 +207,69 @@ export const DELIVERY_STATES = ["pending", "delivering", "retrying", "delivered"
 // Still on its way.
 export const OPEN_STATES = ["pending", "delivering", "retrying"] as const;
 
+// One outage of one app: everything that failed there until the app accepted
+// events again. Its numbers are counted from its deliveries, never stored.
+export const incidents = pgTable(
+  "incidents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    appId: uuid("app_id").references(() => apps.id, { onDelete: "set null" }),
+    appName: text("app_name").notNull(),
+    startedAt: time("started_at").notNull(),
+    lastFailedAt: time("last_failed_at").notNull(),
+    // The first time the app accepted anything after the last failure.
+    acceptedAt: time("accepted_at"),
+    // When the last delivery that failed in it had arrived.
+    resolvedAt: time("resolved_at"),
+  },
+  (table) => [
+    index("incidents_project_started_idx").on(table.projectId, table.startedAt),
+    index("incidents_open_idx")
+      .on(table.appId)
+      .where(sql.raw("resolved_at is null")),
+  ],
+);
+
+// What someone should know although they are not looking. One of each kind for an
+// incident, so an outage with hundreds of events is not hundreds of messages.
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    incidentId: uuid("incident_id")
+      .notNull()
+      .references(() => incidents.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: NOTIFICATION_KINDS }).notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+    readAt: time("read_at"),
+  },
+  (table) => [
+    uniqueIndex("notifications_incident_kind_idx").on(table.incidentId, table.kind),
+    index("notifications_project_created_idx").on(table.projectId, table.createdAt),
+  ],
+);
+
+// Someone asked to send one or more deliveries again. How far it is, is counted
+// from the deliveries.
+export const replays = pgTable(
+  "replays",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    total: integer("total").notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("replays_project_created_idx").on(table.projectId, table.createdAt)],
+);
+
 // One event on its way to one app. Saved together with the event, so an event
 // can never be left without the deliveries it needs.
 export const deliveries = pgTable(
@@ -218,11 +285,20 @@ export const deliveries = pgTable(
     // The one job in the queue that may make the next attempt. Any other job for
     // this delivery is an old one, and does nothing.
     jobId: uuid("job_id"),
-    // How many attempts were started.
+    // How many attempts were started, in all.
     attempts: integer("attempts").notNull().default(0),
-    // The time to keep trying is counted from here.
+    // How many of them were before the last replay. A replay starts from the
+    // beginning: short waits first, and the whole time to keep trying.
+    earlierAttempts: integer("earlier_attempts").notNull().default(0),
+    // The time to keep trying is counted from here. Empty again after a replay.
     firstAttemptAt: time("first_attempt_at"),
     nextAttemptAt: time("next_attempt_at"),
+    // When it arrived, or when Relaymark gave up.
+    finishedAt: time("finished_at"),
+    // The last replay it was part of. Once it arrives after one, someone brought it back.
+    replayId: uuid("replay_id").references(() => replays.id, { onDelete: "set null" }),
+    // The outage it failed in. It stays when the delivery arrives after all.
+    incidentId: uuid("incident_id").references(() => incidents.id, { onDelete: "set null" }),
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (table) => [
@@ -232,6 +308,11 @@ export const deliveries = pgTable(
     index("deliveries_open_idx")
       .on(table.appId)
       .where(sql.raw(`state in (${OPEN_STATES.map((state) => `'${state}'`).join(", ")})`)),
+    index("deliveries_failed_idx")
+      .on(table.appId)
+      .where(sql.raw("state = 'failed'")),
+    index("deliveries_incident_idx").on(table.incidentId),
+    index("deliveries_replay_idx").on(table.replayId),
   ],
 );
 
@@ -253,8 +334,11 @@ export const deliveryAttempts = pgTable(
     responseStatus: integer("response_status"),
     responseBody: text("response_body"),
     error: text("error"),
+    // The replay it belongs to, so the history tells who asked for it.
+    replayId: uuid("replay_id").references(() => replays.id, { onDelete: "set null" }),
   },
   (table) => [
+    index("delivery_attempts_replay_idx").on(table.replayId),
     uniqueIndex("delivery_attempts_delivery_number_idx").on(table.deliveryId, table.number),
     check("delivery_attempts_outcome_check", sql`num_nonnulls(${table.responseStatus}, ${table.error}) <= 1`),
   ],

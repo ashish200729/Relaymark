@@ -1,6 +1,6 @@
 "use client";
 
-import type { DeliveryStatus, EventDetails, EventFilter, SavedEvent } from "@relaymark/shared";
+import type { EventFilter, SavedEvent } from "@relaymark/shared";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { EventTable } from "@/components/events/event-table";
@@ -13,9 +13,8 @@ import { Icon } from "@/components/ui/icon";
 import { Menu } from "@/components/ui/menu";
 import { cx } from "@/lib/cx";
 import { explainFailure } from "@/lib/send-request";
-import { LIVE_MS, useLive, type Live } from "@/lib/use-live";
 import { useSettled } from "@/lib/use-settled";
-import { EventDetail } from "./event-detail";
+import { getTitle, OpenedEvent, useEventDetails } from "./opened-event";
 import { getEventHref } from "./find-events";
 import { LoadFailure } from "./load-failure";
 import { DashboardPage } from "./page";
@@ -94,27 +93,6 @@ function Choice({ label, all, options, value, onChange }: ChoiceProps) {
   );
 }
 
-const getTitle = (event: Pick<SavedEvent, "summary" | "type"> | undefined) => event?.summary ?? event?.type ?? "Event";
-
-const isOpen = ({ status }: { status: DeliveryStatus }) => status === "waiting" || status === "delivering" || status === "retrying";
-const hasEnded = ({ deliveries }: EventDetails) => !deliveries.some(isOpen);
-
-// One event in full. The list only knows the short version, so this reads the rest.
-function OpenedEvent({ details, onOpen }: { details: Live<EventDetails>; onOpen: (event: SavedEvent) => void }) {
-  const { destinations } = useWorkspace();
-  const { data, isOld, failure, retry } = details;
-  if (data && !isOld) {
-    const isDisabled = (id: string | null) => destinations.some((destination) => destination.id === id && !destination.isEnabled);
-    const deliveries = data.deliveries.map((delivery) => ({ ...delivery, isPaused: isOpen(delivery) && isDisabled(delivery.destinationId) }));
-    return <EventDetail event={{ ...data, deliveries }} getHref={getEventHref} onOpen={onOpen} related={data.related} />;
-  }
-  if (!failure) return <RowsSkeleton label="Loading this event" rows={4} />;
-  if (failure.code === "not-found" || failure.code === "invalid-request") {
-    return <EmptyState title="This event is not here">It may belong to another project, or the link is not complete.</EmptyState>;
-  }
-  return <LoadFailure failure={failure} onRetry={retry} />;
-}
-
 // What to do when there is nothing to list. An empty project and a filter that
 // matches nothing are different problems.
 function NoEvents({ search, isFiltered, onReset }: { search: string; isFiltered: boolean; onReset: () => void }) {
@@ -147,7 +125,7 @@ export function EventList() {
 
   const query = new URLSearchParams();
   if (sourceId) query.set("source", sourceId);
-  if (destinationId) query.set("to", destinationId);
+  if (destinationId) query.set("destination", destinationId);
   if (typed) query.set("q", typed);
   if (filter !== "all") query.set("status", filter);
   const { page, isOld, failure, isLoadingMore, loadMore, retry } = useEvents(query.toString());
@@ -159,7 +137,7 @@ export function EventList() {
   // The last one stays while the panel slides away.
   const [lastId, setLastId] = useState(openedId);
   if (openedId && openedId !== lastId) setLastId(openedId);
-  const details = useLive<EventDetails>(lastId ? `/api/events/${encodeURIComponent(lastId)}` : undefined, LIVE_MS, hasEnded);
+  const details = useEventDetails(lastId);
   const place = events.findIndex(({ id }) => id === openedId);
   const title = getTitle(events.find(({ id }) => id === lastId) ?? (details.isOld ? undefined : details.data));
 
