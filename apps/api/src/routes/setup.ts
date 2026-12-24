@@ -1,21 +1,12 @@
 import { checkAppUrl, checkName, SOURCE_KINDS } from "@relaymark/shared";
-import { fromNodeHeaders } from "better-auth/node";
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { RequestError } from "../lib/request-error.ts";
-import { readUser, type Auth } from "../services/auth.ts";
+import { parse, text } from "../lib/parse.ts";
+import { requireSignIn } from "../plugins/signed-in.ts";
+import type { Auth } from "../services/auth.ts";
 import type { SetupService } from "../services/setup.ts";
 
 const MAX_BODY_BYTES = 8 * 1024;
-
-const text = (check: (value: string) => string | undefined) =>
-  z
-    .string()
-    .trim()
-    .superRefine((value, context) => {
-      const message = check(value);
-      if (message) context.addIssue({ code: "custom", message });
-    });
 
 const nameSchema = z.object({ name: text(checkName) });
 const kindsSchema = z.array(z.enum(SOURCE_KINDS)).max(SOURCE_KINDS.length).transform((kinds) => [...new Set(kinds)]);
@@ -26,12 +17,6 @@ const urlSchema = text(checkAppUrl).transform((url) => new URL(url).href);
 const appSchema = z.object({ name: text(checkName), url: urlSchema.nullable() });
 const paramsSchema = z.object({ id: z.uuid() });
 
-function parse<Schema extends z.ZodType>(schema: Schema, value: unknown): z.output<Schema> {
-  const result = schema.safeParse(value);
-  if (!result.success) throw new RequestError("invalid-request", z.prettifyError(result.error));
-  return result.data;
-}
-
 interface SetupRoutesOptions {
   auth: Auth;
   setup: SetupService;
@@ -39,23 +24,7 @@ interface SetupRoutesOptions {
 }
 
 export function setupRoutes(app: FastifyInstance, { auth, setup, webUrl }: SetupRoutesOptions, done: () => void): void {
-  const webOrigin = new URL(webUrl).origin;
-
-  app.addHook("onRequest", (request, reply, next) => {
-    // Another website cannot make changes for someone who is signed in here.
-    if (request.method !== "GET" && request.headers.origin !== webOrigin) {
-      throw new RequestError("forbidden", "This request came from another website.");
-    }
-    reply.header("cache-control", "no-store");
-    next();
-  });
-
-  async function requireUserId(request: FastifyRequest): Promise<string> {
-    const user = await readUser(auth, fromNodeHeaders(request.headers));
-    if (!user) throw new RequestError("not-signed-in", "You are not signed in.");
-    return user.id;
-  }
-
+  const requireUserId = requireSignIn(app, { auth, webUrl });
   const options = { bodyLimit: MAX_BODY_BYTES };
 
   app.get("/api/setup", async (request) => setup.read(await requireUserId(request)));

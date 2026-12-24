@@ -1,16 +1,20 @@
 import type { Database } from "@relaymark/db";
 import { buildApp } from "../src/app.ts";
+import type { SendEvent } from "../src/services/send-event.ts";
 
 export const WEB_URL = "http://localhost:3000";
 export const WEB_SECRET = "only-the-tests-use-this-web-secret";
 export const BREACHED_PASSWORD = "correct horse battery staple";
 
-export const buildTestApp = (db: Database, webUrl = WEB_URL) =>
+const refuseToSend: SendEvent = () => Promise.reject(new Error("This test did not expect to send anything"));
+
+export const buildTestApp = (db: Database, webUrl = WEB_URL, sendEvent = refuseToSend) =>
   buildApp({
     db,
     secret: "only-the-tests-use-this-auth-secret",
     webUrl,
     webSecret: WEB_SECRET,
     secretsKey: "only-the-tests-use-this-secrets-key",
+    sendEvent,
     isBreachedPassword: (password) => Promise.resolve(password === BREACHED_PASSWORD),
   });

@@ -2,6 +2,7 @@ import { createDatabase } from "@relaymark/db";
 import { buildApp } from "./app.ts";
 import { loadEnv } from "./lib/env.ts";
 import { isBreachedPassword } from "./services/breached-passwords.ts";
+import { createSendEvent } from "./services/send-event.ts";
 
 const env = loadEnv();
 const database = createDatabase({
@@ -15,6 +16,7 @@ const app = buildApp({
   webSecret: env.WEB_SECRET,
   secretsKey: env.SECRETS_KEY,
   isBreachedPassword,
+  sendEvent: createSendEvent(),
   logLevel: env.LOG_LEVEL,
 });
 
