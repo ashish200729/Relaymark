@@ -1,6 +1,5 @@
 "use client";
 
-import { getSetupStep } from "@relaymark/shared";
 import { useState } from "react";
 import { getSourceName } from "@/components/events/source-kinds";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -27,14 +26,13 @@ function ConnectedMark({ isConnected }: { isConnected: boolean }) {
 
 export function ConnectStep() {
   const { setup } = useSetup();
-  const { state, goTo, finish } = useSave();
+  const { state, goTo } = useSave();
   const { sources } = setup;
   const waiting = sources.filter(({ isConnected }) => !isConnected);
   // Until someone chooses, or when their choice was removed, the first source
   // that still needs connecting is open.
   const [chosenId, setChosenId] = useState<string>();
   const open = sources.find(({ id }) => id === chosenId) ?? waiting[0] ?? sources[0];
-  const isDone = getSetupStep(setup) === "done";
 
   // Goes to the next source, or to the button once none are left.
   function moveOn(finishedId: string) {
@@ -75,22 +73,18 @@ export function ConnectStep() {
         {sources.length - waiting.length} of {sources.length} connected
       </p>
       <StepFooter>
-        {isDone ? (
-          <span />
-        ) : (
-          <ButtonLink className="-ml-4" href="/setup/sources" size="field" variant="ghost">
-            Back
-          </ButtonLink>
-        )}
+        <ButtonLink className="-ml-4" href="/setup/sources" size="field" variant="ghost">
+          Back
+        </ButtonLink>
         <Button
           busyLabel="Opening…"
           id="connect-continue"
-          onClick={() => (isDone ? finish() : goTo("/setup/app"))}
+          onClick={() => goTo("/setup/app")}
           size="field"
           state={state}
           variant="primary"
         >
-          {isDone ? "Go to your events" : "Continue"}
+          Continue
         </Button>
       </StepFooter>
     </div>

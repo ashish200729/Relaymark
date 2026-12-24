@@ -1,5 +1,5 @@
 import "server-only";
-import { WEB_SECRET_HEADER, type Setup, type User } from "@relaymark/shared";
+import { WEB_SECRET_HEADER, type Connections, type Setup, type User } from "@relaymark/shared";
 
 const TIMEOUT_MS = 5_000;
 
@@ -31,4 +31,5 @@ async function fetchPrivate<Data>(path: string, cookie: string | null): Promise<
 }
 
 export const fetchUser = (cookie: string | null) => fetchPrivate<User>("/api/me", cookie);
+export const fetchConnections = (cookie: string | null) => fetchPrivate<Connections>("/api/connections", cookie);
 export const fetchSetup = (cookie: string | null) => fetchPrivate<Setup>("/api/setup", cookie);

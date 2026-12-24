@@ -3,11 +3,12 @@
 import { checkAppUrl, checkName } from "@relaymark/shared";
 import { useState, type SubmitEvent } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { FailureAlert } from "@/components/ui/failure-alert";
 import { Field, Input } from "@/components/ui/field";
 import { Reveal } from "@/components/ui/reveal";
 import { Segmented } from "@/components/ui/segmented";
 import { useSave, useSetup } from "./setup-provider";
-import { StepFailure, StepFooter, StepHeading } from "./step";
+import { StepFooter, StepHeading } from "./step";
 
 const choices = [
   { value: "own", label: "My app" },
@@ -15,14 +16,12 @@ const choices = [
 ] as const;
 
 export function AppStep() {
-  const { setup, draft, updateDraft } = useSetup();
+  const { draft, updateDraft } = useSetup();
   const { state, failure, run, save, finish } = useSave();
   const [errors, setErrors] = useState<{ name?: string; url?: string }>({});
   const [isDone, setIsDone] = useState(false);
   const { usesTestApp, appName, appUrl } = draft;
   const app = usesTestApp ? { name: "Test app", url: null } : { name: appName.trim(), url: appUrl.trim() };
-  // Someone who already has an app came from the dashboard to correct it.
-  const isEditing = setup.app !== null;
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -87,15 +86,9 @@ export function AppStep() {
           </div>
         )}
       </Reveal>
-      <StepFailure failure={failure} />
+      <FailureAlert failure={failure} />
       <StepFooter>
-        <ButtonLink
-          className="-ml-4"
-          fullLoad={isEditing}
-          href={isEditing ? "/dashboard" : "/setup/connect"}
-          size="field"
-          variant="ghost"
-        >
+        <ButtonLink className="-ml-4" href="/setup/connect" size="field" variant="ghost">
           Back
         </ButtonLink>
         <Button

@@ -3,9 +3,10 @@
 import { checkName } from "@relaymark/shared";
 import { useRef, useState, type SubmitEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { FailureAlert } from "@/components/ui/failure-alert";
 import { Field, Input } from "@/components/ui/field";
 import { useSave, useSetup } from "./setup-provider";
-import { StepFailure, StepFooter, StepHeading } from "./step";
+import { StepFooter, StepHeading } from "./step";
 
 export function ProjectStep() {
   const { draft, updateDraft } = useSetup();
@@ -41,7 +42,7 @@ export function ProjectStep() {
           value={draft.projectName}
         />
       </Field>
-      <StepFailure failure={failure} />
+      <FailureAlert failure={failure} />
       <StepFooter>
         <Button busyLabel="Saving…" className="w-full" size="field" state={state} type="submit" variant="primary">
           Continue

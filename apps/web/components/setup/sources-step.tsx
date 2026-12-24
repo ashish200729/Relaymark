@@ -4,11 +4,12 @@ import { SOURCE_KINDS, type SourceKind } from "@relaymark/shared";
 import { useState, type SubmitEvent } from "react";
 import { SourceMark, sourceNames } from "@/components/events/source-kinds";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { FailureAlert } from "@/components/ui/failure-alert";
 import { DrawnCheck, Icon } from "@/components/ui/icon";
 import { Reveal } from "@/components/ui/reveal";
 import { cx } from "@/lib/cx";
 import { useSave, useSetup } from "./setup-provider";
-import { StepFailure, StepFooter, StepHeading } from "./step";
+import { StepFooter, StepHeading } from "./step";
 
 const examples: Record<SourceKind, string> = {
   stripe: "Payments, refunds and disputes",
@@ -90,7 +91,7 @@ export function SourcesStep() {
           </p>
         )}
       </Reveal>
-      <StepFailure failure={failure} />
+      <FailureAlert failure={failure} />
       <StepFooter>
         <ButtonLink className="-ml-4" href="/setup/project" size="field" variant="ghost">
           Back

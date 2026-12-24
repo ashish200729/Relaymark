@@ -1,12 +1,8 @@
-import type { SourceKind } from "@relaymark/shared";
+import type { AttemptResult, SourceKind } from "@relaymark/shared";
 
 // What the event components draw. The API will return these shapes; move them to
 // packages/shared when it does.
 export type DeliveryStatus = "needs-you" | "retrying" | "waiting" | "delivered";
-
-export type AttemptResult =
-  | { kind: "response"; status: number; body: string }
-  | { kind: "no-response"; reason: string };
 
 export interface Attempt {
   number: number;
@@ -46,10 +42,15 @@ const statusNames: Record<number, string> = {
   201: "Created",
   202: "Accepted",
   204: "No Content",
+  301: "Moved Permanently",
+  302: "Found",
+  307: "Temporary Redirect",
+  308: "Permanent Redirect",
   400: "Bad Request",
   401: "Unauthorized",
   403: "Forbidden",
   404: "Not Found",
+  405: "Method Not Allowed",
   408: "Request Timeout",
   410: "Gone",
   422: "Unprocessable Content",

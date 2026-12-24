@@ -29,10 +29,12 @@ interface FieldProps {
   hint?: string;
   error?: string;
   optional?: boolean;
+  // For when the words beside it already say the same.
+  hidesLabel?: boolean;
   children: ReactNode;
 }
 
-export function Field({ label, hint, error, optional = false, children }: FieldProps) {
+export function Field({ label, hint, error, optional = false, hidesLabel = false, children }: FieldProps) {
   const id = useId();
   const message = error ?? hint;
   const messageId = message ? `${id}-message` : undefined;
@@ -40,7 +42,7 @@ export function Field({ label, hint, error, optional = false, children }: FieldP
   return (
     <FieldContext value={{ id, messageId, invalid: Boolean(error) }}>
       <div>
-        <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+        <div className={cx("mb-1.5 flex items-baseline justify-between gap-3 text-sm", hidesLabel && "sr-only")}>
           <label className="font-medium" htmlFor={id}>
             {label}
           </label>

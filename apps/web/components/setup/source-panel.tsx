@@ -1,43 +1,14 @@
 "use client";
 
-import { checkName, checkSecret, needsSecret, type Source, type SourceKind } from "@relaymark/shared";
+import { checkName, checkSecret, needsSecret, type Source } from "@relaymark/shared";
 import { useRef, useState, type SubmitEvent } from "react";
+import { getSecretHint, SecretInput } from "@/components/events/secret-input";
+import { sourceGuides } from "@/components/events/source-guides";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { FailureAlert } from "@/components/ui/failure-alert";
 import { Field, Input } from "@/components/ui/field";
-import { cx } from "@/lib/cx";
 import { useSave } from "./setup-provider";
-import { StepFailure } from "./step";
-
-// Where the address goes, and the one thing we need back, in each service's own
-// words. A custom source has no secret to give, so it gives a name.
-const guides: Record<SourceKind, { address: string; label: string; hint: string }> = {
-  stripe: {
-    address: "In Stripe, open Workbench, then Webhooks, and create an event destination with this address.",
-    label: "Signing secret",
-    hint: "Press “Reveal secret” on the destination’s page.",
-  },
-  shopify: {
-    address: "In Shopify, create a webhook with this address, in the JSON format.",
-    label: "Signing secret",
-    hint: "For webhooks made by an app, this is its client secret.",
-  },
-  github: {
-    address: "In your repository’s settings, add a webhook with this Payload URL and the type application/json.",
-    label: "Signing secret",
-    hint: "Make one here, then enter it on GitHub too.",
-  },
-  custom: {
-    address: "Send webhooks to this address. Keep it private, because anyone who has it can send you events.",
-    label: "Name",
-    hint: "Shown next to its events.",
-  },
-};
-
-function generateSecret(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 export function SourcePanel({ source, onConnected }: { source: Source; onConnected: () => void }) {
   const { id, kind, name, address, hasSecret, isConnected } = source;
@@ -47,16 +18,17 @@ export function SourcePanel({ source, onConnected }: { source: Source; onConnect
   const [value, setValue] = useState(saved);
   const [error, setError] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
-  const guide = guides[kind];
+  const guide = sourceGuides[kind];
 
   const typed = value.trim();
   const check = (text: string) => (isSecret ? checkSecret(kind, text) : checkName(text));
   // A saved secret is not sent back to us, so an empty field means "keep it".
   const isChanged = typed !== saved || (isSecret ? !hasSecret : !name);
-  // GitHub is the one service that lets us choose the secret.
-  const canGenerate = kind === "github";
-  const hint = canGenerate && typed ? "Copy it to GitHub before you save. We won’t show it again." : guide.hint;
-  const savedNote = canGenerate ? "Saved" : "Saved. Paste to replace";
+
+  function handleChange(next: string) {
+    setValue(next);
+    if (error) setError(check(next.trim()));
+  }
 
   async function handleSubmit(event: SubmitEvent) {
     event.preventDefault();
@@ -88,38 +60,19 @@ export function SourcePanel({ source, onConnected }: { source: Source; onConnect
         </code>
         <CopyButton text={address} variant="secondary" />
       </div>
-      <Field error={error} hint={hint} label={guide.label}>
+      <Field error={error} hint={isSecret ? getSecretHint(kind, typed) : guide.hint} label={guide.label}>
         <div className="flex gap-2 max-sm:flex-col">
-          <div className="relative min-w-0 flex-1">
-            <Input
-              autoCapitalize="none"
-              autoComplete="off"
-              className={cx(isSecret && "font-mono", canGenerate && "pr-26")}
-              onChange={({ target }) => {
-                setValue(target.value);
-                if (error) setError(check(target.value.trim()));
-              }}
-              placeholder={isSecret ? (hasSecret ? savedNote : undefined) : "Warehouse scanner"}
-              ref={input}
-              spellCheck={false}
-              value={value}
-            />
-            {canGenerate && (
-              <div className="absolute inset-y-0 right-1.5 flex sm:right-1 items-center">
-                {typed ? (
-                  <CopyButton text={typed} variant="secondary" />
-                ) : (
-                  <Button
-                    onClick={() => {
-                      setValue(generateSecret());
-                      setError(undefined);
-                    }}
-                    size="sm"
-                  >
-                    Generate
-                  </Button>
-                )}
-              </div>
+          <div className="min-w-0 flex-1">
+            {isSecret ? (
+              <SecretInput hasSaved={hasSecret} kind={kind} onChange={handleChange} ref={input} value={value} />
+            ) : (
+              <Input
+                autoComplete="off"
+                onChange={({ target }) => handleChange(target.value)}
+                placeholder="Warehouse scanner"
+                ref={input}
+                value={value}
+              />
             )}
           </div>
           <Button
@@ -133,7 +86,7 @@ export function SourcePanel({ source, onConnected }: { source: Source; onConnect
           </Button>
         </div>
       </Field>
-      <StepFailure failure={failure} />
+      <FailureAlert failure={failure} />
     </form>
   );
 }

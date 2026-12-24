@@ -12,7 +12,7 @@ export type RequestResult<Data> = { data: Data; failure?: undefined } | { failur
 // The one way the browser asks the API to do something. It never throws: it
 // returns either the answer or what went wrong.
 export async function sendRequest<Data = unknown>(
-  method: "POST" | "PUT" | "PATCH",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   path: `/api/${string}`,
   body: object = {},
 ): Promise<RequestResult<Data>> {
@@ -47,6 +47,8 @@ export function explainFailure({ code, retryAfterSeconds }: RequestFailure): { t
       return { title: "You are signed out", advice: "Reload the page to sign in again." };
     case "not-found":
       return { title: "This was changed somewhere else", advice: "Reload the page to see the latest." };
+    case "limit-reached":
+      return { title: "This project is full", advice: "Delete one you no longer use, then add this one." };
     default:
       return { title: "Something went wrong on our side", advice: "Try again in a moment." };
   }

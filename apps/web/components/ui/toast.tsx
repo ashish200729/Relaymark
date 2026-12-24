@@ -3,7 +3,7 @@
 import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { IconButton } from "./button";
-import { DrawnCheck } from "./icon";
+import { DrawnCheck, Icon } from "./icon";
 
 const VISIBLE_MS = 5_000;
 const EXIT_MS = 260;
@@ -13,15 +13,17 @@ interface Toast {
   id: number;
   title: string;
   description?: string;
+  // Something that did not work, so it gets no tick.
+  isProblem?: boolean;
   leaving?: boolean;
 }
 
-type ShowToast = (toast: Pick<Toast, "title" | "description">) => void;
+type ShowToast = (toast: Pick<Toast, "title" | "description" | "isProblem">) => void;
 
 const ToastContext = createContext<ShowToast | null>(null);
 
-// For confirming that something finished. A problem the user must act on
-// belongs in an Alert, which does not disappear.
+// For confirming that something finished, or that a switch went back to where it
+// was. A problem the user must act on belongs in an Alert, which does not disappear.
 export function useToast(): ShowToast {
   const show = use(ToastContext);
   if (!show) throw new Error("useToast needs a ToastProvider above it");
@@ -92,7 +94,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div className={cx("min-h-0", toast.leaving && "overflow-hidden")}>
               <div className="mt-2 flex items-start gap-2.5 rounded-xl bg-card py-3 pr-2 pl-3.5 text-foreground shadow-float">
                 <span className="mt-0.5 shrink-0">
-                  <DrawnCheck drawn />
+                  {toast.isProblem ? <Icon className="text-attention" name="alert" /> : <DrawnCheck drawn />}
                 </span>
                 <div className="min-w-0 flex-1 text-sm">
                   <p className="font-medium wrap-anywhere">{toast.title}</p>
