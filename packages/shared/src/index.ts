@@ -48,8 +48,11 @@ export {
 } from "./events.ts";
 export {
   INCIDENT_STATUSES,
+  INCIDENTS_PER_PAGE,
+  nameIncident,
   type Incident,
   type IncidentDetails,
+  type IncidentPage,
   type IncidentReason,
   type IncidentStatus,
   type IncidentStep,
