@@ -5,12 +5,16 @@ import { loadEnv } from "./lib/env.ts";
 import { isBreachedPassword } from "./services/breached-passwords.ts";
 
 const env = loadEnv();
-const database = createDatabase({
-  url: env.DATABASE_URL,
-  onConnectionError: (error) => app.log.error(error, "database connection dropped"),
-});
+const connect = () =>
+  createDatabase({
+    url: env.DATABASE_URL,
+    onConnectionError: (error) => app.log.error(error, "database connection dropped"),
+  });
+const database = connect();
+const receivingDatabase = connect();
 const app = buildApp({
   db: database.db,
+  receivingDb: receivingDatabase.db,
   secret: env.AUTH_SECRET,
   webUrl: env.WEB_URL,
   webSecret: env.WEB_SECRET,
@@ -21,7 +25,7 @@ const app = buildApp({
 });
 
 // Runs after in-flight requests finish, so none of them lose the database.
-app.addHook("onClose", () => database.close());
+app.addHook("onClose", () => Promise.all([database.close(), receivingDatabase.close()]));
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {

@@ -1,5 +1,5 @@
 import type { AddressInfo } from "node:net";
-import { createQueue } from "@relaymark/db";
+import { createQueue, type Database } from "@relaymark/db";
 import { createSecretBox, createSendToTestApp, type SendEvent } from "@relaymark/sending";
 import { describeError, type Received } from "@relaymark/shared";
 import Fastify from "fastify";
@@ -26,6 +26,9 @@ import { createReplaysService } from "./services/replays.ts";
 import { createSetupService } from "./services/setup.ts";
 
 export interface AppOptions extends Omit<AuthOptions, "log"> {
+  // Connections that only events use. Without them, someone who opens many slow
+  // pages at once would keep everybody's events waiting.
+  receivingDb: Database;
   webSecret: string;
   secretsKey: string;
   sendEvent: SendEvent;
@@ -40,7 +43,7 @@ const describeRequest = ({ method, url, ip }: { method: string; url: string; ip:
   remoteAddress: ip,
 });
 
-export function buildApp({ webSecret, secretsKey, sendEvent, logLevel, ...authOptions }: AppOptions) {
+export function buildApp({ receivingDb, webSecret, secretsKey, sendEvent, logLevel, ...authOptions }: AppOptions) {
   const app = Fastify({
     // Someone who stops in the middle of a request, or whose network is gone, does
     // not keep a connection forever. Longer than any answer of ours takes.
@@ -50,7 +53,7 @@ export function buildApp({ webSecret, secretsKey, sendEvent, logLevel, ...authOp
   const { db, webUrl } = authOptions;
   const auth = createAuth({ ...authOptions, log: app.log });
   const secretBox = createSecretBox(secretsKey);
-  const queue = createQueue(db, (error) => app.log.error(error, "queue failed"));
+  const queue = createQueue(receivingDb, (error) => app.log.error(error, "queue failed"));
   const setup = createSetupService({ db, webUrl, secretBox });
   // The test app is one of our own routes, so a test goes out and comes back in.
   const sendToTestApp = createSendToTestApp(() => `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`);
@@ -72,7 +75,7 @@ export function buildApp({ webSecret, secretsKey, sendEvent, logLevel, ...authOp
   app.register(incidentRoutes, { auth, incidents: createIncidentsService({ db }), webUrl });
   app.register(notificationRoutes, { auth, notifications: createNotificationsService({ db }), webUrl });
   app.register(playgroundRoutes, { auth, playground: createPlaygroundService({ db, secretBox, sendToSource }), connections, webUrl });
-  app.register(receivingRoutes, { receiving: createReceivingService({ db, queue, secretBox, log: app.log }) });
+  app.register(receivingRoutes, { receiving: createReceivingService({ db: receivingDb, queue, secretBox, log: app.log }) });
   app.register(testAppRoutes, { db });
   // Opened early, so the first event does not have to wait for it. When it fails,
   // that event tries again.

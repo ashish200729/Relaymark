@@ -233,6 +233,15 @@ test("a service is told to try again when the database is away", async () => {
   await away.close();
 });
 
+test("pages that use up their connections do not keep events waiting", async () => {
+  const { find } = await newShop();
+  const busy = createDatabase({ url: "postgres://nobody:nothing@127.0.0.1:1/none", onConnectionError: () => {} });
+  const api = buildTestApp(busy.db, undefined, undefined, database.db);
+  await assertAccepted(sendEventTo(api, find("stripe").address, makeSampleRequest(makePaymentEvent(), SECRET)));
+  await api.close();
+  await busy.close();
+});
+
 test("100 events in a burst are all saved, with no worker running", async () => {
   const { person, find, pay } = await newShop();
   const status = await app.inject({ url: "/status" });
