@@ -1,185 +1,174 @@
 "use client";
 
-import type { DeliveryStatus, Destination } from "@relaymark/shared";
-import { useMemo, useState } from "react";
-import { statusWords } from "@/components/events/route-mark";
-import { SourceGlyph } from "@/components/events/source-kinds";
-import { Button, ButtonLink } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/feedback";
-import { Icon } from "@/components/ui/icon";
-import { Segmented } from "@/components/ui/segmented";
-import { cx } from "@/lib/cx";
+import { PLAYGROUND_EVENTS, type PlaygroundProgress, type PlaygroundSent } from "@relaymark/shared";
+import { useRef, useState } from "react";
+import { Composer } from "@/components/playground/composer";
+import { Scenarios, type Run } from "@/components/playground/scenarios";
+import { TestApp } from "@/components/playground/test-app";
+import { ButtonLink } from "@/components/ui/button";
+import { FailureAlert } from "@/components/ui/failure-alert";
+import { Alert, EmptyState, RowsSkeleton } from "@/components/ui/feedback";
 import { formatCount } from "@/lib/format";
-import { BehaviourChoice } from "./behaviour-choice";
-import { SampleEvents } from "./sample-list";
-import { getDeliveriesTo } from "./health";
+import { sendRequest, type RequestFailure } from "@/lib/send-request";
+import { LIVE_MS, useLive, useWhileVisible } from "@/lib/use-live";
+import { getPlaygroundApps } from "./find-routes";
 import { Intro } from "./intro";
-import { getDestinationsFor, getSending } from "./find-routes";
-import { presets, type Preset } from "./workspace/simulation";
-import type { SampleEvent } from "./workspace/types";
-import { useSamples } from "./workspace/samples";
+import { LiveEvents } from "./live-events";
+import { LoadFailure } from "./load-failure";
+import type { DashboardSource } from "./workspace/types";
 import { useWorkspace } from "./workspace/workspace";
 
-const counts = [
-  { value: "1", label: "1" },
-  { value: "10", label: "10" },
-  { value: "100", label: "100" },
-] as const;
+// Someone is watching for exactly this, so it looks more often than other pages.
+const WATCH_MS = 1_500;
 
-const presetList = Object.entries(presets) as [Preset, (typeof presets)[Preset]][];
-
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section aria-label={title} className="border-t py-6 first:border-t-0 first:pt-0">
-      <h3 className="mb-3 text-sm font-medium">{title}</h3>
-      {children}
-    </section>
+// Makes the test apps and the simulated sources when they are not there yet, and
+// keeps trying until they are.
+function usePlaygroundApps() {
+  const { sources, destinations, change } = useWorkspace();
+  const [failure, setFailure] = useState<RequestFailure>();
+  const [tries, setTries] = useState(0);
+  useWhileVisible(
+    async () => {
+      const result = await change("PUT", "/api/playground", {});
+      setFailure(result.failure);
+      if (!result.failure) return "done";
+    },
+    LIVE_MS,
+    String(tries),
   );
+  return { apps: getPlaygroundApps(sources, destinations), failure, retry: () => setTries(tries + 1) };
 }
 
-interface EventChoiceProps {
-  options: typeof presetList;
-  value: Preset;
-  onChange: (preset: Preset) => void;
+interface Outcome {
+  // Different each time, so a message that repeats is announced again.
+  number: number;
+  explanation?: string;
+  failure?: RequestFailure;
+  refused?: { amount: number; source: DashboardSource | undefined };
 }
 
-function EventChoice({ options, value, onChange }: EventChoiceProps) {
-  return (
-    <div aria-label="Event to send" className="flex flex-col gap-0.5" role="radiogroup">
-      {options.map(([preset, { kind, label, type }]) => (
-        <label
-          className={cx(
-            "-mx-2.5 flex h-10 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-ui transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-foreground pointer-coarse:h-11",
-            preset === value ? "bg-accent text-foreground" : "text-soft-foreground hover:bg-accent/60",
-          )}
-          key={preset}
-        >
-          <input checked={preset === value} className="sr-only" name="preset" onChange={() => onChange(preset)} type="radio" />
-          <SourceGlyph className="size-3.5 shrink-0" kind={kind} />
-          <span className="shrink-0 font-medium">{label}</span>
-          <span className="ml-auto min-w-0 truncate font-mono text-xs text-muted-foreground">{type}</span>
-        </label>
-      ))}
-    </div>
-  );
+// Sets how the apps answer, then sends. It stops at the first thing that fails.
+function useRun(onDone: () => void) {
+  const { sources, change } = useWorkspace();
+  const [runningId, setRunningId] = useState<string>();
+  const [outcome, setOutcome] = useState<Outcome>({ number: 0 });
+
+  async function perform({ behaviours = [], request, explain }: Run): Promise<Omit<Outcome, "number">> {
+    for (const { app, behaviour } of behaviours) {
+      const { failure } = await change("PATCH", `/api/destinations/${app.id}`, { behaviour });
+      if (failure) return { failure };
+    }
+    if (!request) return { explanation: explain(0) };
+    const result = await sendRequest<PlaygroundSent>("POST", "/api/playground", request);
+    if (result.failure) return { failure: result.failure };
+    const { eventIds, refused } = result.data;
+    const source = sources.find(({ kind, isSimulated }) => isSimulated && kind === PLAYGROUND_EVENTS[request.event].kind);
+    return {
+      explanation: eventIds.length > 0 ? explain(eventIds.length) : undefined,
+      refused: refused > 0 ? { amount: refused, source } : undefined,
+    };
+  }
+
+  async function run(wanted: Run) {
+    setRunningId(wanted.id);
+    const next = await perform(wanted);
+    setOutcome((last) => ({ ...next, number: last.number + 1 }));
+    setRunningId(undefined);
+    onDone();
+  }
+
+  return { runningId, outcome, run };
 }
 
-const parts: { status: DeliveryStatus; bar: string }[] = [
-  { status: "delivered", bar: "bg-foreground" },
-  { status: "waiting", bar: "bg-border-strong" },
-  { status: "retrying", bar: "bg-waiting" },
-  { status: "needs-you", bar: "bg-attention" },
-];
-
-// How far the test events have come at one destination.
-function Progress({ destination, sent }: { destination: Destination; sent: SampleEvent[] }) {
-  const { resend } = useSamples();
-  const deliveries = getDeliveriesTo(sent, destination.id);
-  const amounts = parts
-    .map((part) => ({ ...part, amount: deliveries.filter(({ status }) => status === part.status).length }))
-    .filter(({ amount }) => amount > 0);
-  const stopped = sent.filter((event) =>
-    event.deliveries.some(({ destinationId, status }) => destinationId === destination.id && status === "needs-you"),
-  );
-
+function Refused({ amount, source }: NonNullable<Outcome["refused"]>) {
+  const isDisabled = source && !source.isEnabled;
   return (
-    <div className="p-5">
-      <div className="flex min-h-7 items-center justify-between gap-4">
-        <p className="truncate text-sm font-medium">{destination.name}</p>
-        {stopped.length > 0 && (
-          <Button icon="retry" onClick={() => resend(stopped, destination.id)} size="sm">
-            Resend {stopped.length}
-          </Button>
-        )}
-      </div>
-      <div aria-hidden="true" className="mt-3 flex h-1.5 gap-[2px] overflow-hidden rounded-full bg-muted">
-        {amounts.map(({ status, bar, amount }) => (
-          <span className={cx("transition-[flex-grow] duration-300 ease-out", bar)} key={status} style={{ flexGrow: amount, flexBasis: 0 }} />
-        ))}
-      </div>
-      <p className="mt-2.5 flex flex-wrap gap-x-4 text-ui tabular-nums" role="status">
-        {amounts.length === 0 && <span className="text-muted-foreground">It does not get this kind of event.</span>}
-        {amounts.map(({ status, amount }) => (
-          <span className={statusWords[status].className} key={status}>
-            {amount} {status === "needs-you" && amount > 1 ? "need you" : statusWords[status].label.toLowerCase()}
-          </span>
-        ))}
-      </p>
-    </div>
+    <Alert
+      action={
+        isDisabled && (
+          <ButtonLink href={`/dashboard/sources/${source.id}`} size="sm">
+            Open {source.name}
+          </ButtonLink>
+        )
+      }
+      title={`${formatCount(amount, "event")} ${amount === 1 ? "was" : "were"} refused`}
+      tone="waiting"
+    >
+      {isDisabled ? `${source.name} is disabled, so its address takes no events.` : "They were not saved, so nothing is delivered. Send them again."}
+    </Alert>
   );
 }
 
 export function Playground() {
-  const { sources, destinations: all } = useWorkspace();
-  const { send, events } = useSamples();
-  const [chosen, setChosen] = useState<Preset>("payment");
-  const [count, setCount] = useState<(typeof counts)[number]["value"]>("10");
-  const sent = useMemo(() => events.filter(({ isTest }) => isTest), [events]);
-  const sending = getSending(sources, all);
-  const destinations = all.filter(({ id }) => sending.some((source) => getDestinationsFor(source, all).some((to) => to.id === id)));
-  // Only what the sources that are set up can send.
-  const options = presetList.filter(([, { kind }]) => sending.some((source) => source.kind === kind));
-  const preset = options.find(([value]) => value === chosen)?.[0] ?? options[0]?.[0];
-  const [first, second] = destinations;
+  const { sources } = useWorkspace();
+  const { apps, failure: notReady, retry: prepareAgain } = usePlaygroundApps();
+  const progress = useLive<PlaygroundProgress>("/api/playground", WATCH_MS);
+  const results = useRef<HTMLElement>(null);
+  const { runningId, outcome, run } = useRun(() => {
+    progress.retry();
+    // On a phone, what happens is below what was pressed.
+    results.current?.scrollIntoView({ block: "nearest" });
+  });
+  const { explanation, refused, failure, number } = outcome;
+  const { data } = progress;
 
   return (
     <>
       <Intro rest="Then bring it back." title="Break something on purpose.">
-        Send sample events, choose how each destination answers, and watch what happens to them. It all runs in this browser:
-        nothing is sent to your app.
+        Send made-up events to two test apps, choose how each app answers, and watch what Relaymark does. Everything in between
+        is real: the addresses, the signatures, the queue and the retries. Nothing goes to your own apps.
       </Intro>
-      {preset ? (
-        <div className="mt-10 grid gap-10 lg:grid-cols-[21rem_minmax(0,1fr)] lg:gap-12">
-          <div>
-            <Group title="How destinations answer">
-              <div className="flex flex-col gap-5">
-                {destinations.map((destination) => (
-                  <div key={destination.id}>
-                    <p className="mb-1.5 truncate text-ui text-soft-foreground">{destination.name}</p>
-                    <BehaviourChoice destination={destination} />
-                  </div>
-                ))}
-              </div>
-            </Group>
-            <Group title="What to send">
-              <EventChoice onChange={setChosen} options={options} value={preset} />
-            </Group>
-          </div>
-          <section aria-label="What happened to them" className="min-w-0">
-            <div className="mb-4 flex flex-wrap items-center gap-3">
-              <Segmented label="How many" onChange={setCount} options={counts} value={count} />
-              <Button className="min-w-36" onClick={() => send({ preset, count: Number(count) })} variant="primary">
-                <Icon name="send" />
-                Send {formatCount(Number(count), "event")}
-              </Button>
-              {sent.length > 0 && (
-                <p className="ml-auto text-ui text-muted-foreground tabular-nums">{formatCount(sent.length, "event")} sent so far</p>
-              )}
-            </div>
-            {sent.length > 0 ? (
-              <>
-                <div className="mb-4 divide-y rounded-2xl border">
-                  {destinations.map((destination) => (
-                    <Progress destination={destination} key={destination.id} sent={sent} />
-                  ))}
-                </div>
-                <SampleEvents events={sent} />
-              </>
-            ) : (
-              <div className="grid min-h-88 place-items-center rounded-2xl border border-dashed border-border-strong">
-                <EmptyState title="Nothing sent yet">
-                  Set {first?.name} to Offline and send 10 events. {second ? `${second.name} will not notice.` : "We try each one three times."}
-                </EmptyState>
-              </div>
-            )}
-          </section>
+      {apps.length === 0 ? (
+        <div className="mt-9">
+          {notReady ? <LoadFailure failure={notReady} onRetry={prepareAgain} /> : <RowsSkeleton label="Making two test apps" />}
         </div>
       ) : (
-        <div className="mt-10 rounded-2xl border border-dashed border-border-strong">
-          <EmptyState action={<ButtonLink href="/dashboard/sources">Go to sources</ButtonLink>} title="Nothing is connected">
-            Sample events follow your own setup. Connect a source to a destination, and make sure that both are enabled.
-          </EmptyState>
-        </div>
+        <>
+          <div className="mt-8">
+            <Scenarios apps={apps} onRun={(wanted) => void run(wanted)} runningId={runningId} />
+            <p className="mt-3 min-h-5 text-ui text-pretty text-soft-foreground" role="status">
+              {explanation ?? (number === 0 && "Press one, and watch the apps below.")}
+            </p>
+            {refused && (
+              <div className="mt-3">
+                <Refused {...refused} />
+              </div>
+            )}
+            <FailureAlert failure={failure && { ...failure, number }} />
+          </div>
+          <div className="mt-8 grid gap-x-12 gap-y-10 lg:grid-cols-[21rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+            <div className="min-w-0 lg:row-span-2">
+              <Composer
+                isBusy={runningId !== undefined}
+                isRunning={runningId === "own"}
+                onRun={(wanted) => void run(wanted)}
+                source={sources.find(({ kind, isSimulated }) => isSimulated && kind === "custom")}
+              />
+            </div>
+            <section aria-label="How the apps answer" className="@container min-w-0 max-lg:order-first" ref={results}>
+              <h3 className="mb-3 text-sm font-medium">How the apps answer</h3>
+              <ul className="grid gap-3 @2xl:grid-cols-2">
+                {apps.map((app) => (
+                  <TestApp app={app} counts={data?.destinations.find(({ id }) => id === app.id)} key={app.id} />
+                ))}
+              </ul>
+            </section>
+            <section aria-label="What was sent" className="min-w-0">
+              <h3 className="mb-3 text-sm font-medium">What was sent</h3>
+              {!data ? (
+                progress.failure ? <LoadFailure failure={progress.failure} onRetry={progress.retry} /> : <RowsSkeleton label="Loading events" />
+              ) : data.events === 0 ? (
+                <div className="grid min-h-72 place-items-center rounded-2xl border border-dashed border-border-strong">
+                  <EmptyState title="Nothing sent yet">
+                    Start with “One app goes down”. {apps[0]?.name} misses 10 payments{apps[1] && `, and ${apps[1].name} gets every one of them`}.
+                  </EmptyState>
+                </div>
+              ) : (
+                <LiveEvents everyMs={WATCH_MS} nothing="Nothing sent yet." query="simulated=1" />
+              )}
+            </section>
+          </div>
+        </>
       )}
     </>
   );

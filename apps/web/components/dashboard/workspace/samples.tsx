@@ -1,11 +1,11 @@
 "use client";
 
-import type { DeliveryStatus, Destination, TestAppBehaviour } from "@relaymark/shared";
+import type { DeliveryStatus, Destination } from "@relaymark/shared";
 import { createContext, use, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useToast } from "@/components/ui/toast";
 import { formatCount } from "@/lib/format";
 import { makeHistory } from "../sample-events";
-import { getNextAnswer, giveAnswers, resend, send, type Preset, type Simulation } from "./simulation";
+import { getNextAnswer, giveAnswers, resend, type Simulation } from "./simulation";
 import type { Behaviours, Incident, SampleEvent } from "./types";
 import { useWorkspace } from "./workspace";
 
@@ -27,12 +27,8 @@ export interface IncidentView extends Incident {
 interface Samples {
   events: SampleEvent[];
   incidents: IncidentView[];
-  // How each destination answers sample events.
-  behaviours: Behaviours;
   resending?: { done: number; total: number };
   resend: (events: SampleEvent[], destinationId?: string) => void;
-  send: (what: { preset: Preset; count: number }) => void;
-  setBehaviour: (destinationId: string, behaviour: TestAppBehaviour) => void;
 }
 
 const SamplesContext = createContext<Samples | null>(null);
@@ -65,18 +61,15 @@ function describeIncident(incident: Incident, all: SampleEvent[], destinations: 
   };
 }
 
-// Made-up events for the pages that show what is not built yet: incidents and the
-// playground. They follow the real sources and destinations, live in this tab
+// Made-up events for the incidents, which are not built yet. They follow the real sources and destinations, live in this tab
 // only, and never mix with the events that really arrived.
 export function SamplesProvider({ now, children }: { now: number; children: ReactNode }) {
   const showToast = useToast();
   const { sources, destinations } = useWorkspace();
   const [simulation, setSimulation] = useState<Simulation>(() => makeHistory(now, sources, destinations));
-  const [chosen, setChosen] = useState<Behaviours>({});
-  // The test app answers the way that is saved. The others only pretend to, here.
   const behaviours = useMemo<Behaviours>(
-    () => ({ ...Object.fromEntries(destinations.map(({ id, behaviour }) => [id, behaviour])), ...chosen }),
-    [destinations, chosen],
+    () => Object.fromEntries(destinations.map(({ id, behaviour }) => [id, behaviour])),
+    [destinations],
   );
 
   useEffect(() => {
@@ -118,17 +111,14 @@ export function SamplesProvider({ now, children }: { now: number; children: Reac
   const samples = useMemo<Samples>(
     () => ({
       events,
-      behaviours,
       incidents: incidents
         .map((incident) => describeIncident(incident, events, destinations))
         .filter((incident) => incident !== undefined),
       resending: progress && { done: progress.done, total: progress.total },
       resend: (wanted, destinationId) =>
         setSimulation((current) => resend(current, new Set(wanted.map(({ id }) => id)), Date.now(), behaviours, destinationId)),
-      send: (what) => setSimulation((current) => send(current, what, Date.now(), behaviours, sources, destinations)),
-      setBehaviour: (destinationId, behaviour) => setChosen((current) => ({ ...current, [destinationId]: behaviour })),
     }),
-    [events, incidents, behaviours, progress, sources, destinations],
+    [events, incidents, behaviours, progress, destinations],
   );
 
   return <SamplesContext value={samples}>{children}</SamplesContext>;

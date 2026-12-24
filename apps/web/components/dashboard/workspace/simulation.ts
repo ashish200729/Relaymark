@@ -1,24 +1,9 @@
-import type { AttemptResult, Destination, TestAppBehaviour as Behaviour } from "@relaymark/shared";
+import type { AttemptResult, TestAppBehaviour as Behaviour } from "@relaymark/shared";
 import { isSuccess, type ShownAttempt } from "@/components/events/types";
-import { getDestinationsFor, getSending } from "../find-routes";
-import { answers, makeEvent, RETRY_WAITS } from "../sample-events";
-import {
-  createRandom,
-  makeId,
-  makeOrder,
-  makePayment,
-  makePlacedOrder,
-  makePush,
-  makeShippedOrder,
-  makeStockChange,
-  pick,
-  type Moment,
-  type Random,
-} from "@relaymark/shared/samples";
-import type { Behaviours, SampleDelivery, SampleEvent, DashboardSource, Incident } from "./types";
+import { answers, RETRY_WAITS } from "../sample-events";
+import type { Behaviours, SampleDelivery, SampleEvent, Incident } from "./types";
 
-// Delivers sample events in the browser, so sending, failing and resending can
-// be tried before the playground really does it. Nothing here leaves the page.
+// Delivers sample events in the browser. Nothing here leaves the page.
 export interface Simulation {
   events: SampleEvent[];
   incidents: Incident[];
@@ -26,10 +11,7 @@ export interface Simulation {
   resending?: { deliveryIds: ReadonlySet<string> };
 }
 
-// Nobody wants to wait 30 minutes to see a retry.
-export const TEST_RETRY_WAITS = [3_000, 6_000];
 const RESEND_GAP_MS = 60;
-const SEND_GAP_MS = 25;
 
 const answersOf: Record<Behaviour, { durationMs: number; answer: AttemptResult }> = {
   works: { durationMs: 180, answer: answers.ok },
@@ -68,7 +50,7 @@ function answer(event: SampleEvent, delivery: SampleDelivery, behaviour: Behavio
   const answered = { ...rest, attempts: [...delivery.attempts, attempt] };
   if (isSuccess(attempt.result)) return { ...answered, status: "delivered" };
 
-  const wait = (event.isTest ? TEST_RETRY_WAITS : RETRY_WAITS)[delivery.attempts.length];
+  const wait = RETRY_WAITS[delivery.attempts.length];
   if (wait === undefined) return { ...answered, status: "needs-you" };
   return plan({ ...answered, status: "retrying" }, answerAt + wait, behaviour);
 }
@@ -127,57 +109,4 @@ export function resend(
     return { ...event, deliveries };
   });
   return deliveryIds.size > 0 ? { ...simulation, events, resending: { deliveryIds } } : simulation;
-}
-
-export const presets = {
-  payment: { kind: "stripe", type: "checkout.session.completed", label: "A customer pays" },
-  order: { kind: "shopify", type: "orders/create", label: "An order is placed" },
-  parcel: { kind: "shopify", type: "fulfillments/create", label: "An order ships" },
-  push: { kind: "github", type: "push", label: "Someone pushes code" },
-  stock: { kind: "custom", type: "stock.changed", label: "Stock changes" },
-} as const;
-
-export type Preset = keyof typeof presets;
-
-function makeMoment(random: Random, preset: Preset): Moment {
-  const order = () => makeOrder(random, 9_000 + Math.floor(random() * 999));
-  const makers: Record<Preset, () => Moment> = {
-    payment: () => makePayment(random, order()),
-    order: () => makePlacedOrder(random, order()),
-    parcel: () => makeShippedOrder(random, order()),
-    push: () => makePush(random),
-    stock: () => makeStockChange(random),
-  };
-  return makers[preset]();
-}
-
-export function send(
-  simulation: Simulation,
-  { preset, count }: { preset: Preset; count: number },
-  now: number,
-  behaviours: Behaviours,
-  sources: DashboardSource[],
-  destinations: Destination[],
-): Simulation {
-  const random = createRandom(now);
-  const senders = getSending(sources, destinations).filter(({ kind }) => kind === presets[preset].kind);
-  if (senders.length === 0) return simulation;
-  const sent = Array.from({ length: count }, (_, index): SampleEvent => {
-    const receivedAt = now + index * SEND_GAP_MS;
-    const id = `evt_${makeId(random)}`;
-    const moment = makeMoment(random, preset);
-    const source = pick(random, senders);
-    return {
-      ...makeEvent(random, id, moment, receivedAt, source),
-      isTest: true,
-      deliveries: getDestinationsFor(source, destinations).map((to) =>
-        plan(
-          { id: `${id}_${to.id}`, destinationId: to.id, app: to.name, status: "waiting", attempts: [] },
-          receivedAt,
-          behaviours[to.id] ?? "works",
-        ),
-      ),
-    };
-  });
-  return { ...simulation, events: [...sent.toReversed(), ...simulation.events] };
 }

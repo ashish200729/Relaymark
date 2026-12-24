@@ -8,6 +8,7 @@ import { Dashboard } from "./dashboard";
 import { Events } from "./events";
 import { Foundations } from "./foundations";
 import { Overlays } from "./overlays";
+import { Playground } from "./playground";
 
 const themes = [
   { value: "system", label: "System" },
@@ -24,6 +25,7 @@ const sections = [
   ["data", "Status and feedback"],
   ["events", "Events"],
   ["dashboard", "Dashboard"],
+  ["playground", "Playground"],
 ];
 
 export function Gallery() {
@@ -67,6 +69,7 @@ export function Gallery() {
         <Suspense>
           <Events />
           <Dashboard />
+          <Playground />
         </Suspense>
       </main>
     </div>

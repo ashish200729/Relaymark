@@ -27,7 +27,7 @@ const getPath = (query: string, beforeId?: string) => {
 };
 
 // The events that fit a query, newest first. New ones appear by themselves.
-export function useEvents(query: string) {
+export function useEvents(query: string, everyMs = LIVE_MS) {
   const [loaded, setLoaded] = useState<Loaded>();
   const [failure, setFailure] = useState<RequestFailure>();
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -40,7 +40,7 @@ export function useEvents(query: string) {
       setFailure(result.failure);
       if (!result.failure) setLoaded((current) => mergeNewest(current, { ...result.data, query }));
     },
-    LIVE_MS,
+    everyMs,
     `${query} ${tries}`,
   );
 

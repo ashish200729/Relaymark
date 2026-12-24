@@ -13,8 +13,8 @@ import { useEvents } from "./use-events";
 // The events that fit a query of /api/events, for a page that is about something
 // else, such as an incident. An event opens beside them, so nobody loses their
 // place.
-export function LiveEvents({ query, nothing }: { query: string; nothing: string }) {
-  const { page, isLoadingMore, loadMore, failure, retry } = useEvents(query);
+export function LiveEvents({ query, nothing, everyMs }: { query: string; nothing: string; everyMs?: number }) {
+  const { page, isLoadingMore, loadMore, failure, retry } = useEvents(query, everyMs);
   // Kept while the panel slides away.
   const [openedId, setOpenedId] = useState<string>();
   const [isOpen, setIsOpen] = useState(false);
