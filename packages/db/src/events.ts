@@ -1,6 +1,5 @@
 import {
   COLUMN_MS,
-  DAY_COLUMNS,
   DELIVERY_STATUSES,
   type DeliveryStatus,
   type EventFilter,
@@ -231,11 +230,9 @@ const outcome = sql<Outcome>`case ${eventStatus}
   else 'trying'
 end`;
 
-// The last 24 hours in half hours, counted by the database so that a busy day
-// costs no more to show than a quiet one.
-export async function readDay(db: Database, ownerId: string, now: Date) {
-  const endsAt = Math.ceil(now.getTime() / COLUMN_MS) * COLUMN_MS;
-  const startsAt = new Date(endsAt - DAY_COLUMNS * COLUMN_MS);
+// One day in half hours, counted by the database so that a busy day costs no
+// more to show than a quiet one.
+export async function readDay(db: Database, ownerId: string, startsAt: Date) {
   const isToday = and(isMine(ownerId), sql`${events.receivedAt} >= ${startsAt.toISOString()}::timestamptz`);
 
   const each = db
@@ -247,23 +244,10 @@ export async function readDay(db: Database, ownerId: string, now: Date) {
     .from(events)
     .where(isToday)
     .as("each");
-  const [counts, destinations] = await Promise.all([
-    db
-      .select({ sourceId: each.sourceId, column: each.column, outcome: each.outcome, amount: count() })
-      .from(each)
-      .groupBy(each.sourceId, each.column, each.outcome),
-    db
-      .select({
-        id: sql<string>`${deliveries.appId}`,
-        status: mostUrgent,
-        missing: sql<number>`count(*) filter (where ${deliveries.state} <> 'delivered')::int`,
-      })
-      .from(deliveries)
-      .innerJoin(events, eq(events.id, deliveries.eventId))
-      .where(and(isToday, sql`${deliveries.appId} is not null`))
-      .groupBy(deliveries.appId),
-  ]);
-  return { endsAt: new Date(endsAt), counts, destinations };
+  return db
+    .select({ sourceId: each.sourceId, column: each.column, outcome: each.outcome, amount: count() })
+    .from(each)
+    .groupBy(each.sourceId, each.column, each.outcome);
 }
 
 export const readLatest = (db: Database, ownerId: string, limit: number) => listWhere(db, isMine(ownerId), limit);

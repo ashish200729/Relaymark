@@ -1,4 +1,5 @@
-import type { AttemptResult } from "./connections.ts";
+import type { AttemptResult, TestResult } from "./connections.ts";
+import type { Incident } from "./incidents.ts";
 import type { SourceKind } from "./setup.ts";
 
 // The largest event we take. GitHub can send 25 MB for a huge push, but a few of
@@ -109,12 +110,39 @@ export interface Day {
   // One for each half hour, oldest first.
   columns: OutcomeCounts[];
   sources: { id: string; events: number }[];
-  // The most urgent status, and how many have not arrived.
-  destinations: { id: string; status: DeliveryStatus; missing: number }[];
 }
+
+// Deliveries, not events: an event with two destinations is two of them.
+export interface DeliveryCounts {
+  // These three are what is open now, however long ago it arrived. "waiting" is
+  // everything on its way that did not fail, or is held by a disabled destination.
+  needsYou: number;
+  retrying: number;
+  waiting: number;
+  // In the last 24 hours.
+  delivered: number;
+}
+
+// How one destination is doing, from what it really answered in the last 24 hours.
+export interface DestinationHealth extends DeliveryCounts {
+  id: string;
+  tries: number;
+  accepted: number;
+  // Half of its answers came faster. Empty when nothing answered.
+  typicalMs: number | null;
+  lastAnswer: TestResult | null;
+}
+
+export type OpenIncident = Pick<
+  Incident,
+  "id" | "status" | "destination" | "startedAt" | "affected" | "waiting" | "needsYou" | "isSimulated"
+>;
 
 export interface Overview {
   day: Day;
+  destinations: DestinationHealth[];
+  // The most urgent ones, and how many there are in all.
+  incidents: { items: OpenIncident[]; total: number };
   // Whether the worker is running. Without it, events are only saved.
   isDelivering: boolean;
   latest: SavedEvent[];
