@@ -18,6 +18,7 @@ apps/api/          receives events and serves the web app
 apps/worker/       delivers events to each app and retries failures
 packages/db/       schema, migrations and every query; also the delivery queue (no Redis)
 packages/shared/   types and validation used by more than one app
+tests/browser/     the whole product, used through real browsers
 scripts/           seed data, load test, session export
 ai/                sessions, PROMPTS.md and the Paxel report
 ```
@@ -26,10 +27,11 @@ Add a folder or package only when code needs it.
 
 ## Commands
 
-`pnpm dev` runs everything. Before saying work is done, run `pnpm lint`, `pnpm typecheck` and `pnpm test`.
+`pnpm dev` runs everything. Before saying work is done, run `pnpm lint`, `pnpm typecheck` and `pnpm test`. After a change to a page or to what it calls, also run `pnpm test:browser`.
 
 - The API and worker run as TypeScript directly in Node, with no build step. Imports need the `.ts` extension, and enums are not allowed.
 - After changing `packages/db/src/schema.ts`, run `pnpm db:generate --name <change>`. Never edit a migration that has been committed.
+- `pnpm test:browser` builds the product and runs it on ports 3100 and 4100 with a database of its own, in Chrome, Firefox and Safari's engine. It can run next to `pnpm dev`. Find things by role and name, and use `person` to check what was really saved. An error in the console fails the test.
 - The project's Postgres is on port 5433, so it does not clash with one already on 5432.
 
 ## Interface
@@ -61,6 +63,7 @@ Add a folder or package only when code needs it.
 
 - After signing up, someone creates a project, picks its sources, connects them and adds an app. Setup asks for an "app", because at that point it is the one thing someone is connecting. The dashboard calls it a destination, because there can be several.
 - `packages/shared/src/setup.ts` holds the rules both sides use: what each field accepts, the current step and which pages are open at it. The step is worked out from what is saved. Never store it.
+- Finishing is the one thing that is stored: `projects.setup_finished_at`. After that setup stays closed, even with no source or destination left, and only `/api/sources` and `/api/destinations` change them.
 - `proxy.ts` sends people to the right step before a page is drawn. The API refuses anything done out of order.
 - Every change returns the whole setup, and `SetupProvider` keeps that answer apart from what is typed but not saved.
 - Signing secrets are encrypted before they are saved, and never sent to the browser.
@@ -74,10 +77,18 @@ Add a folder or package only when code needs it.
 - `lib/sidebar.ts` owns whether the sidebar is open and how wide it is. Both are set on `<html>` before the first paint, like the theme. Use the `closed:` variant for what changes when it is a strip of icons, and never move an icon.
 - What scrolls in the dashboard is a `ScrollArea`, not the page itself, so Page Down, Space and the arrows reach it.
 - The order of the sections and of the sources is kept in cookies, so the server draws them in that order.
-- Pages read everything from `useWorkspace()`. The project, sources and app are real. The events are samples from `components/dashboard/sample-events.ts`, and `workspace/simulation.ts` sends and resends them in the browser. The top bar says "Sample data". When receiving is built, only the workspace should have to change.
+- Pages read everything from `useWorkspace()`. The project, sources and destinations are real. The events are samples from `components/dashboard/sample-events.ts`, which follow the real sources and destinations, and `workspace/simulation.ts` sends and resends them in the browser. The top bar says "Sample data" on every page that is not marked `isReal`. When receiving is built, only the workspace should have to change.
 - A page opens with one plain sentence (`Intro`) that says what matters. An event is named in human words first ("Maya paid $84.00"), and by its type second.
 - `RouteMark` draws an event's status: one line with a branch for each destination, and how a branch ends is how that delivery ended.
 - The event list keeps its filters and the opened event in the address, so a link shows someone else the same thing.
+
+## Sources and destinations
+
+- A destination is a row in `apps`: a real address, or our test app when it has none. `routes` says which source goes to which destination.
+- Every change returns all sources and destinations. The workspace sends changes one at a time, so a late answer cannot undo a newer one.
+- A switch saves at once and goes back if saving fails (`useInstantSave`). A form keeps what was typed and says what went wrong (`useSubmit`).
+- Disabling keeps the settings, the address and the connections. When receiving is built, a disabled source must refuse events and a disabled destination must get none.
+- To send anything to a person's address, use `apps/api/src/services/send-event.ts`. It connects only to public addresses, whether it is given a name or a number, follows no redirect, stops after 10 seconds and reads only the start of the answer. The worker must use the same code.
 
 ## Errors
 

@@ -19,6 +19,7 @@ Ctrl+C stops the apps. Postgres keeps running; stop it with `docker compose stop
 | Command | What it does |
 | --- | --- |
 | `pnpm test` | Runs the tests. Needs Postgres, which `pnpm dev` starts |
+| `pnpm test:browser` | Uses the product in Chrome, Firefox and Safari's engine. Needs Postgres, and `pnpm exec playwright install` once |
 | `pnpm lint`, `pnpm typecheck` | Check the code |
 | `pnpm db:generate --name <change>` | Writes a migration after you edit `packages/db/src/schema.ts` |
 | `pnpm db:migrate` | Applies migrations |
@@ -43,6 +44,8 @@ Make a secret with `openssl rand -base64 32`.
 
 ## Known problems
 
-- Relaymark does not receive or deliver webhooks yet. The events on the dashboard are samples, and the pages say so. Resending them and the playground run only in the browser, and a reload starts them again. The addresses shown during setup are not live, and checking a source there uses a sample, which the page says.
+- Relaymark does not receive or deliver webhooks yet. The events on the dashboard are samples, and the pages say so. Resending them and the playground run only in the browser, and a reload starts them again.
+- Sources and destinations are real, but the webhook address of a source does not take events yet, and checking a source during setup uses a sample. Both pages say so.
+- How long to keep trying a destination is saved, but not used until events are delivered. "Send test" does send one real event to the destination.
 - Relaymark cannot send email yet, so nobody can reset a forgotten password, and sign-up does not check that an email is real.
 - For the same reason, the sign-up page says when an email already has an account.
