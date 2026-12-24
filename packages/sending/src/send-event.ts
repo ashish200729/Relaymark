@@ -72,6 +72,12 @@ export function createSendEvent({ isAllowed = isPublicAddress, timeoutMs = TIMEO
           signal: AbortSignal.timeout(timeoutMs),
         });
         sending.on("error", fail);
+        // An app that wants to talk another way, such as a WebSocket. Node reports
+        // that here only, so without this the answer would never come.
+        sending.on("upgrade", ({ statusCode = 0 }, socket) => {
+          finish({ kind: "response", status: statusCode, body: "" });
+          socket.destroy();
+        });
         sending.on("response", (response) => {
           const chunks: Buffer[] = [];
           let size = 0;
