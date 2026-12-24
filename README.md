@@ -1,5 +1,23 @@
 # Relaymark
 
+Relaymark stands between the services that send webhooks (Stripe, Shopify, GitHub, or anything else) and the apps that need them. It saves every event first, delivers it to each app, and keeps trying while an app is down. When something needs a person, it says what, why, and gives them one button.
+
+It was built for a take-home assignment, [the missing events](BRIEF.md). Its first user is Riya, whose shop was down for 20 minutes and who has to find out what she missed.
+
+| To read about | Open |
+| --- | --- |
+| The problem, the choices and what was left out | [PRODUCT.md](PRODUCT.md) |
+| How an event travels, and what happens when things break | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| How AI was used | [ai/PROMPTS.md](ai/PROMPTS.md) and [ai/sessions](ai/sessions) |
+| The rules the code follows | [AGENTS.md](AGENTS.md) |
+
+## Try it in two minutes
+
+1. Start it as described in [Setup](#setup), open http://localhost:3000 and create an account. Choose the test app in the last step, so you need no server.
+2. Open **Playground** and press **One app goes down**. Ten payments come in. One app gets them all, and the other gets none.
+3. Open **Incidents** to see the outage as one report.
+4. Go back to the playground and press **Bring it back**. The missing events arrive by themselves.
+
 ## Setup
 
 You need Node 24.12 or later, pnpm 12 and Docker.
@@ -14,7 +32,7 @@ pnpm dev
 - Web: http://localhost:3000
 - API: http://localhost:4000/status shows whether the database and worker are running
 
-To try everything without a service or a server of your own, sign up, choose the test app during setup, and open **Playground**. It sends made-up events through the real addresses, queue and worker to two test apps that can work, fail, be slow or go offline.
+The playground sends made-up events through the real addresses, queue and worker, to two test apps that can work, fail, be slow or go offline.
 
 To look around with an account that already has events, keep `pnpm dev` running and run `pnpm demo`. It prints an email, a password and a webhook address for each source.
 
@@ -87,10 +105,17 @@ When your app accepts an event again and others still have more than a minute to
 
 Make a secret with `openssl rand -base64 32`.
 
+## Assumptions
+
+- One person has one project. Teams and roles are left out, as the assignment allows.
+- An app counts as having an event only when it answers with 2xx within 10 seconds.
+- An event twice is better than an event never, so delivery is "at least once".
+- Everything in the demo, the playground and the tests is made up.
+
 ## Known problems
 
 - An event that an app will never accept keeps its incident open, and counts under "Needs you", until its destination is deleted. It cannot be dismissed yet.
-- Notifications show in the dashboard only. Relaymark cannot send email yet.
+- Notifications show in the dashboard only.
 - "Offline" in the playground cuts the connection. With a proxy between the worker and the API, it can show as an answer from the proxy, such as 502.
 - An event is lost if Relaymark is down for longer than its sender keeps trying. Stripe and Shopify try again by themselves; GitHub does not, and has a "Redeliver" button.
 - A custom source has no signature, so anyone who knows its address can send it events. It recognises a repeated event only by a `webhook-id` or `idempotency-key` header.
@@ -100,3 +125,4 @@ Make a secret with `openssl rand -base64 32`.
 - An app cannot check that an event from a custom source came from Relaymark. Destinations have no signing secret of their own yet.
 - Relaymark cannot send email yet, so nobody can reset a forgotten password, and sign-up does not check that an email is real.
 - For the same reason, the sign-up page says when an email already has an account.
+- The checks in `.github/workflows` are not run on each push at the moment. Run the commands above instead.

@@ -157,14 +157,14 @@ Add a folder or package only when code needs it.
 
 - A smaller product that works end to end beats a larger one that half works. Suggest cuts, and say why.
 - Work only inside this folder. Sessions started elsewhere are missed by both the export and Paxel.
-- `PRODUCT.md`, `ARCHITECTURE.md` and the notes in `ai/PROMPTS.md` must be in the author's own words. Offer facts, questions and feedback; do not write them.
+- `PRODUCT.md`, `ARCHITECTURE.md` and the notes in `ai/PROMPTS.md` speak for the author. They asked for a first draft; from then on their words win. Correct a fact when the code changes, and do not rewrite the rest unasked.
 - Use made-up data only. Never commit secrets; they go in `.env.local`.
 - Keep commits small and real. Never squash or rewrite history.
 
 ## AI sessions
 
 - Never delete or tidy the originals in `~/.claude/projects` or `~/.codex/sessions`.
-- Run `node scripts/export-sessions.mjs` before a commit that should include sessions. Never copy the raw files by hand: they contain private context from other projects.
+- Run `node scripts/export-sessions.mjs` before a commit that should include sessions. It leaves out images, because a screenshot can show a whole desktop. Never copy the raw files by hand: they contain private context from other projects.
 - `.private-terms` (not committed) lists words to redact, one per line. The export stops if it is missing.
 
 ## Paxel
