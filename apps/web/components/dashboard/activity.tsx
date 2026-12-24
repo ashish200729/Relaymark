@@ -1,57 +1,31 @@
 "use client";
 
+import { COLUMN_MS, DAY_COLUMNS, OUTCOMES, type Day, type Outcome, type OutcomeCounts } from "@relaymark/shared";
 import Link from "next/link";
 import { useMemo, useState, type PointerEvent } from "react";
-import { getMostUrgentStatus } from "@/components/events/types";
 import { Icon } from "@/components/ui/icon";
 import { Time } from "@/components/ui/time";
 import { cx } from "@/lib/cx";
 import { formatCount, formatNumber } from "@/lib/format";
 import { incidentStates } from "./incidents";
-import type { DashboardEvent } from "./workspace/types";
-import type { IncidentView } from "./workspace/workspace";
+import type { IncidentView } from "./workspace/samples";
 
-const COLUMNS = 48;
-const COLUMN_MS = 30 * 60_000;
 const LABELS_EVERY = 12;
 const MAX_INCIDENTS = 3;
 const urgency: IncidentView["status"][] = ["needs-you", "retrying", "waiting", "delivered"];
 
-type Outcome = "first" | "later" | "trying" | "needs-you";
-
 const outcomes: Record<Outcome, { label: string; href: string; bar: string }> = {
   first: { label: "Arrived first time", href: "?status=delivered", bar: "bg-control/35" },
   later: { label: "Arrived on retry", href: "?status=delivered", bar: "bg-control" },
-  trying: { label: "Still trying", href: "?status=retrying", bar: "bg-waiting" },
+  trying: { label: "Waiting", href: "?status=waiting", bar: "bg-waiting" },
   "needs-you": { label: "Need you", href: "?status=needs-you", bar: "bg-attention" },
+  "not-sent": { label: "Not sent", href: "?status=not-sent", bar: "bg-border-strong" },
 };
-const order = Object.keys(outcomes) as Outcome[];
 
-function getOutcome({ deliveries }: DashboardEvent): Outcome {
-  const status = getMostUrgentStatus(deliveries);
-  if (status === "needs-you") return "needs-you";
-  if (status !== "delivered") return "trying";
-  return deliveries.some(({ attempts }) => attempts.length > 1) ? "later" : "first";
-}
+export const getTotal = (counts: OutcomeCounts) => OUTCOMES.reduce((sum, outcome) => sum + counts[outcome], 0);
 
-type Counts = Record<Outcome, number>;
-const noCounts = (): Counts => ({ first: 0, later: 0, trying: 0, "needs-you": 0 });
-const getTotal = (counts: Counts) => order.reduce((sum, outcome) => sum + counts[outcome], 0);
-
-function countByTime(events: DashboardEvent[]) {
-  const latest = Date.parse(events[0]?.receivedAt ?? "") || 0;
-  const end = Math.ceil(latest / COLUMN_MS) * COLUMN_MS;
-  const start = end - COLUMNS * COLUMN_MS;
-  const total = noCounts();
-  const columns = Array.from({ length: COLUMNS }, noCounts);
-  for (const event of events) {
-    const outcome = getOutcome(event);
-    const column = columns[Math.floor((Date.parse(event.receivedAt) - start) / COLUMN_MS)];
-    total[outcome] += 1;
-    if (column) column[outcome] += 1;
-  }
-  return { start, end, total, columns, highest: Math.max(1, ...columns.map(getTotal)) };
-}
+export const addUp = (columns: OutcomeCounts[]) =>
+  Object.fromEntries(OUTCOMES.map((outcome) => [outcome, columns.reduce((sum, column) => sum + column[outcome], 0)])) as OutcomeCounts;
 
 const incidentBars: Record<IncidentView["status"], string> = {
   "needs-you": "bg-attention",
@@ -150,18 +124,23 @@ const sortByUrgency = (incidents: IncidentView[]) =>
 
 // The last day at a glance: what arrived, what had to be tried again, and what
 // is still missing. The numbers above it are also its key.
-export function Activity({ events, incidents }: { events: DashboardEvent[]; incidents: IncidentView[] }) {
-  const { start, end, total, columns, highest } = useMemo(() => countByTime(events), [events]);
+export function Activity({ day, incidents = [] }: { day: Day; incidents?: IncidentView[] }) {
+  const { columns } = day;
+  const end = Date.parse(day.endsAt);
+  const start = end - DAY_COLUMNS * COLUMN_MS;
+  const total = addUp(columns);
+  const highest = Math.max(1, ...columns.map(getTotal));
+  // Most projects never see one of these, so it only takes up room when there is one.
+  const order = OUTCOMES.filter((outcome) => outcome !== "not-sent" || total[outcome] > 0);
   const [pointed, setPointed] = useState<number>();
   const [pointedIncident, setPointedIncident] = useState<IncidentView>();
   const sorted = useMemo(() => sortByUrgency(incidents), [incidents]);
-  const now = Date.parse(events[0]?.receivedAt ?? "") || end;
-  const span = pointedIncident && getSpan(pointedIncident, now);
+  const span = pointedIncident && getSpan(pointedIncident, end);
   const shown = pointed === undefined ? undefined : columns[pointed];
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
     const { left, width } = event.currentTarget.getBoundingClientRect();
-    setPointed(Math.min(COLUMNS - 1, Math.max(0, Math.floor(((event.clientX - left) / width) * COLUMNS))));
+    setPointed(Math.min(DAY_COLUMNS - 1, Math.max(0, Math.floor(((event.clientX - left) / width) * DAY_COLUMNS))));
   }
 
   // Pointing at a bar or at an incident leaves the rest of the day quieter.
@@ -175,7 +154,12 @@ export function Activity({ events, incidents }: { events: DashboardEvent[]; inci
   // itself is not, because the box above a bar can reach outside it.
   return (
     <section aria-label="The last 24 hours" className="rounded-2xl border">
-      <dl className="grid grid-cols-2 overflow-hidden rounded-t-[calc(var(--radius-2xl)-1px)] border-b md:grid-cols-[1.1fr_1fr_1fr_1fr_1fr]">
+      <dl
+        className={cx(
+          "grid grid-cols-2 overflow-hidden rounded-t-[calc(var(--radius-2xl)-1px)] border-b",
+          order.length > 4 ? "md:grid-cols-[1.1fr_1fr_1fr_1fr_1fr_1fr]" : "md:grid-cols-[1.1fr_1fr_1fr_1fr_1fr]",
+        )}
+      >
         <Figure href="/dashboard/events" label="Events in 24 hours" value={getTotal(total)} />
         {order.map((outcome) => (
           <Figure {...outcomes[outcome]} href={`/dashboard/events${outcomes[outcome].href}`} key={outcome} value={total[outcome]} />
@@ -217,7 +201,7 @@ export function Activity({ events, incidents }: { events: DashboardEvent[]; inci
           {shown && pointed !== undefined && (
             <div
               className="pointer-events-none absolute bottom-full z-10 mb-2 w-52 -translate-x-1/2 rounded-xl bg-card p-3 text-xs shadow-float"
-              style={{ left: `clamp(6.5rem, ${((pointed + 0.5) / COLUMNS) * 100}%, calc(100% - 6.5rem))` }}
+              style={{ left: `clamp(6.5rem, ${((pointed + 0.5) / DAY_COLUMNS) * 100}%, calc(100% - 6.5rem))` }}
             >
               <p className="flex justify-between font-medium">
                 <span>
@@ -240,11 +224,11 @@ export function Activity({ events, incidents }: { events: DashboardEvent[]; inci
           )}
         </div>
         <div aria-hidden="true" className="mt-2 grid grid-cols-4 text-xs text-muted-foreground">
-          {Array.from({ length: COLUMNS / LABELS_EVERY }, (_, index) => (
+          {Array.from({ length: DAY_COLUMNS / LABELS_EVERY }, (_, index) => (
             <Time iso={new Date(start + index * LABELS_EVERY * COLUMN_MS).toISOString()} isShort key={index} />
           ))}
         </div>
-        {sorted.length > 0 && <Timeline day={{ start, end }} incidents={sorted} now={now} />}
+        {sorted.length > 0 && <Timeline day={{ start, end }} incidents={sorted} now={end} />}
       </div>
       {sorted.length > 0 && (
         <div className="overflow-hidden rounded-b-[calc(var(--radius-2xl)-1px)]">

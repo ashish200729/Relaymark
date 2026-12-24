@@ -1,5 +1,5 @@
-import type { AttemptResult, Destination, TestAppBehaviour as Behaviour } from "@relaymark/shared";
-import { isSuccess, type Attempt } from "@/components/events/types";
+import type { Attempt, AttemptResult, Destination, TestAppBehaviour as Behaviour } from "@relaymark/shared";
+import { isSuccess } from "@/components/events/types";
 import { getDestinationsFor, getSending } from "../find-routes";
 import { answers, makeEvent, RETRY_WAITS } from "../sample-events";
 import {
@@ -14,13 +14,13 @@ import {
   pick,
   type Moment,
   type Random,
-} from "./moments";
-import type { Behaviours, DashboardDelivery, DashboardEvent, DashboardSource, Incident } from "./types";
+} from "@relaymark/shared/samples";
+import type { Behaviours, SampleDelivery, SampleEvent, DashboardSource, Incident } from "./types";
 
 // Delivers sample events in the browser, so sending, failing and resending can
 // be tried before the real worker exists. Nothing here leaves the page.
 export interface Simulation {
-  events: DashboardEvent[];
+  events: SampleEvent[];
   incidents: Incident[];
   // What the last "Resend" covered, until all of it has an answer.
   resending?: { deliveryIds: ReadonlySet<string> };
@@ -45,7 +45,7 @@ const causes: Record<Behaviour, string> = {
   offline: "It refuses every connection.",
 };
 
-function plan(delivery: DashboardDelivery, startAt: number, behaviour: Behaviour): DashboardDelivery {
+function plan(delivery: SampleDelivery, startAt: number, behaviour: Behaviour): SampleDelivery {
   return {
     ...delivery,
     nextAttemptAt: new Date(startAt).toISOString(),
@@ -56,7 +56,7 @@ function plan(delivery: DashboardDelivery, startAt: number, behaviour: Behaviour
 export const getNextAnswer = ({ events }: Simulation) =>
   events.reduce((next, { deliveries }) => Math.min(next, ...deliveries.map(({ answerAt }) => answerAt ?? Infinity)), Infinity);
 
-function answer(event: DashboardEvent, delivery: DashboardDelivery, behaviour: Behaviour): DashboardDelivery {
+function answer(event: SampleEvent, delivery: SampleDelivery, behaviour: Behaviour): SampleDelivery {
   const { nextAttemptAt, answerAt = 0, ...rest } = delivery;
   const startedAt = Date.parse(nextAttemptAt ?? event.receivedAt);
   const attempt: Attempt = {
@@ -76,9 +76,9 @@ function answer(event: DashboardEvent, delivery: DashboardDelivery, behaviour: B
 // Gives an answer to every try whose time has come.
 export function giveAnswers(simulation: Simulation, now: number, behaviours: Behaviours): Simulation {
   let incidents = simulation.incidents;
-  const isDue = ({ answerAt = Infinity }: DashboardDelivery) => answerAt <= now;
+  const isDue = ({ answerAt = Infinity }: SampleDelivery) => answerAt <= now;
 
-  function findIncident(delivery: DashboardDelivery, behaviour: Behaviour): string {
+  function findIncident(delivery: SampleDelivery, behaviour: Behaviour): string {
     const cause = delivery.fault ? undefined : causes[behaviour];
     const same = incidents.find((incident) => incident.destinationId === delivery.destinationId && incident.cause === cause);
     if (same) return same.id;
@@ -162,7 +162,7 @@ export function send(
   const random = createRandom(now);
   const senders = getSending(sources, destinations).filter(({ kind }) => kind === presets[preset].kind);
   if (senders.length === 0) return simulation;
-  const sent = Array.from({ length: count }, (_, index): DashboardEvent => {
+  const sent = Array.from({ length: count }, (_, index): SampleEvent => {
     const receivedAt = now + index * SEND_GAP_MS;
     const id = `evt_${makeId(random)}`;
     const moment = makeMoment(random, preset);

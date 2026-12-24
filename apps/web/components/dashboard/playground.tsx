@@ -1,10 +1,9 @@
 "use client";
 
-import type { Destination } from "@relaymark/shared";
+import type { DeliveryStatus, Destination } from "@relaymark/shared";
 import { useMemo, useState } from "react";
 import { statusWords } from "@/components/events/route-mark";
 import { SourceGlyph } from "@/components/events/source-kinds";
-import type { DeliveryStatus } from "@/components/events/types";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
 import { Icon } from "@/components/ui/icon";
@@ -12,12 +11,13 @@ import { Segmented } from "@/components/ui/segmented";
 import { cx } from "@/lib/cx";
 import { formatCount } from "@/lib/format";
 import { BehaviourChoice } from "./behaviour-choice";
-import { EventsOf } from "./event-panel";
+import { SampleEvents } from "./sample-list";
 import { getDeliveriesTo } from "./health";
 import { Intro } from "./intro";
 import { getDestinationsFor, getSending } from "./find-routes";
 import { presets, type Preset } from "./workspace/simulation";
-import type { DashboardEvent } from "./workspace/types";
+import type { SampleEvent } from "./workspace/types";
+import { useSamples } from "./workspace/samples";
 import { useWorkspace } from "./workspace/workspace";
 
 const counts = [
@@ -72,8 +72,8 @@ const parts: { status: DeliveryStatus; bar: string }[] = [
 ];
 
 // How far the test events have come at one destination.
-function Progress({ destination, sent }: { destination: Destination; sent: DashboardEvent[] }) {
-  const { resend } = useWorkspace();
+function Progress({ destination, sent }: { destination: Destination; sent: SampleEvent[] }) {
+  const { resend } = useSamples();
   const deliveries = getDeliveriesTo(sent, destination.id);
   const amounts = parts
     .map((part) => ({ ...part, amount: deliveries.filter(({ status }) => status === part.status).length }))
@@ -110,7 +110,8 @@ function Progress({ destination, sent }: { destination: Destination; sent: Dashb
 }
 
 export function Playground() {
-  const { sources, destinations: all, send, events } = useWorkspace();
+  const { sources, destinations: all } = useWorkspace();
+  const { send, events } = useSamples();
   const [chosen, setChosen] = useState<Preset>("payment");
   const [count, setCount] = useState<(typeof counts)[number]["value"]>("10");
   const sent = useMemo(() => events.filter(({ isTest }) => isTest), [events]);
@@ -162,7 +163,7 @@ export function Playground() {
                     <Progress destination={destination} key={destination.id} sent={sent} />
                   ))}
                 </div>
-                <EventsOf events={sent} />
+                <SampleEvents events={sent} />
               </>
             ) : (
               <div className="grid min-h-88 place-items-center rounded-2xl border border-dashed border-border-strong">

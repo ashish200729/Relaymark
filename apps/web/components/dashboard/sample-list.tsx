@@ -5,24 +5,31 @@ import { EventTable } from "@/components/events/event-table";
 import { SidePanel } from "@/components/ui/dialog";
 import { LoadMore } from "@/components/ui/feedback";
 import { EventDetail } from "./event-detail";
-import { getEventHref } from "./find-events";
 import { panel } from "./intro";
-import type { DashboardEvent } from "./workspace/types";
-import { useWorkspace } from "./workspace/workspace";
+import { useSamples } from "./workspace/samples";
+import type { SampleEvent } from "./workspace/types";
 
 const PAGE_SIZE = 12;
+const RELATED = 5;
+// A sample has no page of its own, so its link stays on this one.
+const getHref = ({ id }: SampleEvent) => `#${id}`;
 
-// The events of one incident, source or destination. An event opens beside
+// The sample events of an incident or of the playground. An event opens beside
 // them, so nobody loses their place.
-export function EventsOf({ events }: { events: DashboardEvent[] }) {
-  const { events: all } = useWorkspace();
+export function SampleEvents({ events }: { events: SampleEvent[] }) {
+  const { events: all, resend } = useSamples();
   const [shown, setShown] = useState(PAGE_SIZE);
   // Kept while the panel slides away.
   const [openedId, setOpenedId] = useState<string>();
   const [isOpen, setIsOpen] = useState(false);
   const opened = all.find(({ id }) => id === openedId);
+  const related = opened?.reference
+    ? all
+        .filter(({ id, reference, isTest }) => reference === opened.reference && id !== opened.id && isTest === opened.isTest)
+        .slice(0, RELATED)
+    : [];
 
-  function open({ id }: DashboardEvent) {
+  function open({ id }: SampleEvent) {
     setOpenedId(id);
     setIsOpen(true);
   }
@@ -33,7 +40,7 @@ export function EventsOf({ events }: { events: DashboardEvent[] }) {
   return (
     <>
       <div className={panel}>
-        <EventTable events={events.slice(0, shown)} getHref={getEventHref} onOpen={open} />
+        <EventTable events={events.slice(0, shown)} getHref={getHref} onOpen={open} />
       </div>
       {events.length > PAGE_SIZE && (
         <div className="mt-3 px-1">
@@ -41,7 +48,16 @@ export function EventsOf({ events }: { events: DashboardEvent[] }) {
         </div>
       )}
       <SidePanel onClose={() => setIsOpen(false)} open={isOpen} title={opened?.summary ?? "Event"}>
-        {opened && <EventDetail event={opened} key={opened.id} onOpen={open} />}
+        {opened && (
+          <EventDetail
+            event={opened}
+            getHref={getHref}
+            key={opened.id}
+            onOpen={open}
+            onResend={({ id }) => resend([opened], opened.deliveries.find((delivery) => delivery.id === id)?.destinationId)}
+            related={related}
+          />
+        )}
       </SidePanel>
     </>
   );

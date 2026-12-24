@@ -3,7 +3,7 @@ import type { Delivery, WebhookEvent } from "@/components/events/types";
 
 export type DashboardSource = ConnectedSource & { name: string };
 
-export interface DashboardDelivery extends Delivery {
+export interface SampleDelivery extends Delivery {
   destinationId: string;
   incidentId?: string;
   // When the try that is planned or running gets its answer, in milliseconds.
@@ -12,7 +12,7 @@ export interface DashboardDelivery extends Delivery {
   fault?: AttemptResult;
 }
 
-export interface DashboardEvent extends WebhookEvent {
+export interface SampleEvent extends WebhookEvent {
   kind: SourceKind;
   sourceId: string;
   summary: string;
@@ -21,7 +21,7 @@ export interface DashboardEvent extends WebhookEvent {
   reference?: string;
   headers: Record<string, string>;
   isTest: boolean;
-  deliveries: DashboardDelivery[];
+  deliveries: SampleDelivery[];
 }
 
 // Failures with one cause, at one destination.

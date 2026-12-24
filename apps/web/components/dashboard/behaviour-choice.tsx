@@ -3,6 +3,7 @@
 import type { Destination, TestAppBehaviour } from "@relaymark/shared";
 import { Segmented } from "@/components/ui/segmented";
 import { useInstantSave } from "./use-save";
+import { useSamples } from "./workspace/samples";
 import { useWorkspace } from "./workspace/workspace";
 
 const options: { value: TestAppBehaviour; label: string; note: string }[] = [
@@ -15,7 +16,8 @@ const options: { value: TestAppBehaviour; label: string; note: string }[] = [
 // How a destination answers. For the test app this is saved. Any other one only
 // pretends to in the playground, because we cannot tell a real app what to do.
 export function BehaviourChoice({ destination }: { destination: Destination }) {
-  const { behaviours, setBehaviour, change } = useWorkspace();
+  const { change } = useWorkspace();
+  const { behaviours, setBehaviour } = useSamples();
   const { id, name, url } = destination;
   const [value, setValue] = useInstantSave(behaviours[id] ?? "works", async (behaviour) => {
     if (url !== null) return void setBehaviour(id, behaviour);

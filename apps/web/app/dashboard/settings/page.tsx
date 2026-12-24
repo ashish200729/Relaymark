@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default function SettingsPage() {
   return (
-    <DashboardPage isReal title="Settings">
+    <DashboardPage title="Settings">
       <Settings />
     </DashboardPage>
   );

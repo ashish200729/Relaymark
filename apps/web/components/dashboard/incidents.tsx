@@ -8,12 +8,12 @@ import { Icon } from "@/components/ui/icon";
 import { Time } from "@/components/ui/time";
 import { cx } from "@/lib/cx";
 import { formatCount, formatDuration } from "@/lib/format";
-import { EventsOf } from "./event-panel";
+import { SampleEvents } from "./sample-list";
 import { Facts } from "./facts";
 import { Intro, panel, Part } from "./intro";
 import { NotHere } from "./not-here";
 import { DashboardPage } from "./page";
-import { type IncidentView, useWorkspace } from "./workspace/workspace";
+import { type IncidentView, useSamples } from "./workspace/samples";
 
 export const incidentStates: Record<IncidentView["status"], { label: string; className: string }> = {
   "needs-you": { label: "Needs you", className: "text-attention" },
@@ -83,7 +83,7 @@ function Group({ title, incidents }: { title: string; incidents: IncidentView[] 
 }
 
 export function Incidents() {
-  const { incidents } = useWorkspace();
+  const { incidents } = useSamples();
   const open = incidents.filter(({ status }) => status !== "delivered");
   const needsYou = open.filter(({ status }) => status === "needs-you").length;
 
@@ -148,7 +148,7 @@ function Story({ incident }: { incident: IncidentView }) {
 
 export function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { incidents, resend, resending } = useWorkspace();
+  const { incidents, resend, resending } = useSamples();
   const incident = incidents.find((each) => each.id === id);
   if (!incident) return <NotHere href="/dashboard/incidents" label="All incidents" title="This incident is not here" />;
 
@@ -159,7 +159,7 @@ export function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
     .find(({ result }) => result.kind === "no-response" || result.status >= 300)?.result;
 
   return (
-    <DashboardPage parent={{ href: "/dashboard/incidents", label: "Incidents" }} title={incident.title}>
+    <DashboardPage parent={{ href: "/dashboard/incidents", label: "Incidents" }} title={incident.title} isSample>
       <div className="mb-3">
         <State status={incident.status} />
       </div>
@@ -213,7 +213,7 @@ export function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
         )}
       </div>
       <Part title={unresolved.length > 0 ? "Still missing" : "Events"}>
-        <EventsOf events={unresolved.length > 0 ? [...new Set([...getStopped(incident), ...unresolved])] : events} />
+        <SampleEvents events={unresolved.length > 0 ? [...new Set([...getStopped(incident), ...unresolved])] : events} />
       </Part>
     </DashboardPage>
   );

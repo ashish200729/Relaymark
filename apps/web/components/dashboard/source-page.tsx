@@ -4,6 +4,7 @@ import { checkName, checkSecret, needsSecret } from "@relaymark/shared";
 import { use, useRef, useState, type SubmitEvent } from "react";
 import { getSecretHint, SecretInput } from "@/components/events/secret-input";
 import { sourceGuides } from "@/components/events/source-guides";
+import { SourceSignal } from "@/components/events/source-signal";
 import { SourceMark, sourceNames } from "@/components/events/source-kinds";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Switch } from "@/components/ui/checkbox";
@@ -24,7 +25,13 @@ import { useInstantSave, useSubmit } from "./use-save";
 import type { DashboardSource } from "./workspace/types";
 import { useWorkspace } from "./workspace/workspace";
 
-function Address({ address }: { address: string }) {
+// Lets someone see an event arrive before anything is connected.
+const makeExample = (address: string) =>
+  `curl ${address} -H "content-type: application/json" -H "webhook-id: example-1" -d '{"type":"stock.changed","summary":"Olive wood board: 3 left"}'`;
+
+function Address({ source }: { source: DashboardSource }) {
+  const { address, kind, isEnabled } = source;
+  const isLocal = new URL(address).hostname === "localhost";
   return (
     <>
       <div className="flex items-center gap-2 rounded-control border border-border-strong bg-background p-1 pl-3">
@@ -33,9 +40,23 @@ function Address({ address }: { address: string }) {
         </code>
         <CopyButton text={address} variant="secondary" />
       </div>
-      <p className="mt-2 text-ui text-pretty text-muted-foreground">
-        It is yours to keep, but it does not take events yet. Relaymark cannot receive them until that part is built.
-      </p>
+      <div className="mt-2.5 flex flex-col gap-2">
+        {isEnabled && <SourceSignal source={source} />}
+        {isLocal && (
+          <p className="text-ui text-pretty text-muted-foreground">
+            This address only works on this computer. Services on the internet reach it once Relaymark is online.
+          </p>
+        )}
+        {kind === "custom" && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-ui text-muted-foreground">
+            <p className="min-w-0 flex-1 basis-72 text-pretty">
+              Send JSON with POST. Give each event an ID in a <code className="font-mono text-xs">webhook-id</code> header, so one that is
+              sent twice counts once.
+            </p>
+            <CopyButton label="Copy an example" text={makeExample(address)} />
+          </div>
+        )}
+      </div>
     </>
   );
 }
@@ -113,18 +134,27 @@ function SourceDetails({ source }: { source: DashboardSource }) {
   const { rest, advice } = describe({ ...source, isEnabled }, goesTo);
 
   return (
-    <DashboardPage isReal parent={{ href: "/dashboard/sources", label: "Sources" }} title={name}>
+    <DashboardPage parent={{ href: "/dashboard/sources", label: "Sources" }} title={name}>
       <div className="mb-4 flex items-center gap-3">
         <SourceMark kind={kind} />
         <State {...getSourceState({ ...source, isEnabled })} />
       </div>
       <div className="mb-9">
-        <Intro actions={<CopyButton label="Copy URL" size="md" text={address} variant="primary" />} rest={rest} title={name}>
+        <Intro
+          actions={
+            <>
+              <ButtonLink href={`/dashboard/events?source=${id}`}>See its events</ButtonLink>
+              <CopyButton label="Copy URL" size="md" text={address} variant="primary" />
+            </>
+          }
+          rest={rest}
+          title={name}
+        >
           {advice}
         </Intro>
       </div>
       <Section note={sourceGuides[kind].address} title="Webhook URL">
-        <Address address={address} />
+        <Address source={{ ...source, isEnabled }} />
       </Section>
       {needsSecret(kind) && (
         <Section

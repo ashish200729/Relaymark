@@ -1,5 +1,5 @@
 import { cx } from "@/lib/cx";
-import type { DashboardDelivery, DashboardEvent } from "./workspace/types";
+import type { SampleDelivery, SampleEvent } from "./workspace/types";
 
 const CELLS = 96;
 const CELL_MS = 15 * 60_000;
@@ -13,20 +13,20 @@ const looks: Record<Cell, string> = {
   bad: "h-full bg-attention",
 };
 
-export function getDeliveriesTo(events: DashboardEvent[], destinationId: string): DashboardDelivery[] {
+export function getDeliveriesTo(events: SampleEvent[], destinationId: string): SampleDelivery[] {
   return events.flatMap(({ deliveries }) => deliveries.filter((delivery) => delivery.destinationId === destinationId));
 }
 
-function describeCell(deliveries: DashboardDelivery[]): Cell {
+function describeCell(deliveries: SampleDelivery[]): Cell {
   if (deliveries.length === 0) return "quiet";
   if (deliveries.some(({ status }) => status === "needs-you" || status === "retrying")) return "bad";
   return deliveries.some(({ attempts }) => attempts.length > 1) ? "recovered" : "good";
 }
 
 // One day of a destination, a quarter of an hour at a time.
-export function Health({ events, destinationId, className }: { events: DashboardEvent[]; destinationId: string; className?: string }) {
+export function Health({ events, destinationId, className }: { events: SampleEvent[]; destinationId: string; className?: string }) {
   const end = Math.ceil((Date.parse(events[0]?.receivedAt ?? "") || 0) / CELL_MS) * CELL_MS;
-  const cells = Array.from({ length: CELLS }, (): DashboardDelivery[] => []);
+  const cells = Array.from({ length: CELLS }, (): SampleDelivery[] => []);
   for (const { receivedAt, deliveries } of events) {
     const cell = cells[CELLS - 1 - Math.floor((end - Date.parse(receivedAt)) / CELL_MS)];
     cell?.push(...deliveries.filter((delivery) => delivery.destinationId === destinationId));

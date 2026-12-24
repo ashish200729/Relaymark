@@ -108,11 +108,9 @@ interface ContentProps {
 
 function SidebarContent({ isClosed, order, onReorder, onSearch, onSignOut }: ContentProps) {
   const pathname = usePathname();
-  const { incidents } = useWorkspace();
   const shortcut = useShortcut("K");
   const [isDragging, setIsDragging] = useState(false);
   const track = useSlidingIndicator<HTMLElement>([pathname, ...order].join());
-  const needsYou = incidents.filter(({ status }) => status === "needs-you").length;
   const isCurrent = (href: string) => (href === "/dashboard" ? pathname === href : pathname.startsWith(href));
 
   return (
@@ -157,10 +155,8 @@ function SidebarContent({ isClosed, order, onReorder, onSearch, onSignOut }: Con
           onDraggingChange={setIsDragging}
           onReorder={(next) => onReorder(next.map(({ id }) => id))}
         >
-          {({ id, href, icon, label }) => (
+          {({ href, icon, label }) => (
             <SidebarItem
-              count={id === "incidents" ? needsYou : 0}
-              countLabel={`${formatCount(needsYou, "incident")} to look at`}
               end={
                 <DragHandle className="-mr-1.5 hidden pointer-fine:group-hover/row:grid closed:hidden!" />
               }

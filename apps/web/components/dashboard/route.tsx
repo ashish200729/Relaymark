@@ -1,9 +1,8 @@
 "use client";
 
+import type { Day, DeliveryStatus } from "@relaymark/shared";
 import Link from "next/link";
-import { useMemo } from "react";
 import { SourceGlyph } from "@/components/events/source-kinds";
-import { getMostUrgentStatus, type DeliveryStatus } from "@/components/events/types";
 import { Icon } from "@/components/ui/icon";
 import { LogoMark } from "@/components/ui/logo";
 import { cx } from "@/lib/cx";
@@ -17,6 +16,7 @@ const lines: Record<DeliveryStatus | "unused", { className: string; dashes?: str
   waiting: { className: "stroke-waiting", dashes: "4 4" },
   retrying: { className: "stroke-waiting", dashes: "4 4" },
   "needs-you": { className: "stroke-attention" },
+  "not-sent": { className: "stroke-control", dashes: "1 5" },
   unused: { className: "stroke-control", dashes: "1 5" },
 };
 
@@ -70,21 +70,18 @@ function Curves({ ends, height, isArriving = false }: { ends: End[]; height: num
 const stop =
   "flex h-11 w-full min-w-0 items-center gap-2.5 rounded-xl border bg-card px-3 text-ui transition-colors duration-150 hover:border-control";
 
+const missingWord = (line: End["line"]) => (line === "needs-you" ? "missing" : "waiting");
+
 // Where events come from, and how each destination is doing with them.
-export function Route() {
-  const { sources, destinations, events, projectName } = useWorkspace();
+export function Route({ day }: { day: Day | undefined }) {
+  const { sources, destinations, projectName } = useWorkspace();
   const height = Math.max(1, sources.length, destinations.length) * ROW;
 
-  const counts = useMemo(() => new Map(sources.map(({ id }) => [id, events.filter(({ sourceId }) => sourceId === id).length])), [sources, events]);
-  const ends = useMemo(
-    () =>
-      destinations.map((destination) => {
-        const deliveries = events.flatMap((event) => event.deliveries.filter(({ destinationId }) => destinationId === destination.id));
-        const missing = deliveries.filter(({ status }) => status !== "delivered").length;
-        return { ...destination, missing, line: deliveries.length > 0 ? getMostUrgentStatus(deliveries) : ("unused" as const) };
-      }),
-    [destinations, events],
-  );
+  const counts = new Map(day?.sources.map(({ id, events }) => [id, events]));
+  const ends = destinations.map((destination) => {
+    const { status = "unused" as const, missing = 0 } = day?.destinations.find(({ id }) => id === destination.id) ?? {};
+    return { ...destination, missing, line: status };
+  });
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_minmax(1.25rem,0.45fr)_auto_minmax(1.25rem,0.45fr)_minmax(0,1fr)] items-center rounded-2xl border p-4 sm:p-6">
@@ -113,10 +110,10 @@ export function Route() {
             <Link className={stop} href={`/dashboard/destinations/${id}`}>
               <Icon className="shrink-0 text-muted-foreground max-sm:hidden" name={url === null ? "flask" : "app"} />
               <span className="truncate font-medium">{name}</span>
-              <span className={cx("ml-auto text-xs whitespace-nowrap max-sm:hidden", missing > 0 ? "font-medium text-attention" : "text-muted-foreground")}>
-                {missing > 0 ? `${formatNumber(missing)} missing` : !isEnabled ? "Disabled" : line === "unused" ? "No events" : "All arrived"}
+              <span className={cx("ml-auto text-xs whitespace-nowrap tabular-nums max-sm:hidden", line === "needs-you" ? "font-medium text-attention" : "text-muted-foreground")}>
+                {missing > 0 ? `${formatNumber(missing)} ${missingWord(line)}` : !isEnabled ? "Disabled" : line === "unused" ? "No events" : "All arrived"}
               </span>
-              {missing > 0 && <span className="sr-only sm:hidden">, {formatCount(missing, "event")} missing</span>}
+              {missing > 0 && <span className="sr-only sm:hidden">, {formatCount(missing, "event")} {missingWord(line)}</span>}
             </Link>
           </li>
         ))}

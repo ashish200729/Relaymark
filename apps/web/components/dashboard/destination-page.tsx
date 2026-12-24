@@ -59,7 +59,7 @@ function DestinationDetails({ destination }: { destination: Destination }) {
   }
 
   return (
-    <DashboardPage isReal parent={{ href: "/dashboard/destinations", label: "Destinations" }} title={name}>
+    <DashboardPage parent={{ href: "/dashboard/destinations", label: "Destinations" }} title={name}>
       <div className="mb-4 flex items-center gap-3">
         <DestinationMark destination={destination} />
         <State {...getDestinationState({ ...destination, isEnabled })} />

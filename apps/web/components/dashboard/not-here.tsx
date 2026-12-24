@@ -4,9 +4,9 @@ import { DashboardPage } from "./page";
 
 export function NotHere({ title, href, label }: { title: string; href: string; label: string }) {
   return (
-    <DashboardPage isReal title="Not found">
+    <DashboardPage title="Not found">
       <EmptyState action={<ButtonLink href={href}>{label}</ButtonLink>} title={title}>
-        It may have been deleted, or it was a sample from an earlier visit.
+        It may have been deleted, or the link is not complete.
       </EmptyState>
     </DashboardPage>
   );

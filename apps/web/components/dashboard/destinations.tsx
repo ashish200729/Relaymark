@@ -43,7 +43,7 @@ export function DeleteDestination({ destination, onClose, leaveTo }: DeleteDesti
   const { remove } = useWorkspace();
   return (
     <DeleteDialog item={destination} onClose={onClose} onDelete={(id) => remove(`/api/destinations/${id}`, leaveTo)}>
-      Nothing more is sent to it. Your sources and your other destinations stay as they are. To stop it for a while, disable it
+      Nothing more is sent to it, and events that wait for it are not sent either. They stay saved. Your sources and your other destinations stay as they are. To stop it for a while, disable it
       instead.
     </DeleteDialog>
   );

@@ -1,25 +1,28 @@
 "use client";
 
+import type { EventDetails, EventFilter, SavedEvent } from "@relaymark/shared";
 import { useSearchParams } from "next/navigation";
-import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { EventTable } from "@/components/events/event-table";
-import { RecoveryBar } from "@/components/events/recovery-bar";
-import { getMostUrgentStatus, type DeliveryStatus } from "@/components/events/types";
-import { Button, IconButton } from "@/components/ui/button";
+import { Button, ButtonLink, IconButton } from "@/components/ui/button";
 import { SidePanel } from "@/components/ui/dialog";
-import { EmptyState, LoadMore } from "@/components/ui/feedback";
+import { Alert, EmptyState, LoadMore, RowsSkeleton } from "@/components/ui/feedback";
 import { SearchInput } from "@/components/ui/field";
 import { FilterPills } from "@/components/ui/filter-pills";
 import { Icon } from "@/components/ui/icon";
 import { Menu } from "@/components/ui/menu";
+import { cx } from "@/lib/cx";
+import { explainFailure } from "@/lib/send-request";
+import { useLive, type Live } from "@/lib/use-live";
+import { useSettled } from "@/lib/use-settled";
 import { EventDetail } from "./event-detail";
-import { getEventHref, matchesSearch } from "./find-events";
+import { getEventHref } from "./find-events";
+import { LoadFailure } from "./load-failure";
 import { DashboardPage } from "./page";
 import { ScrollArea } from "./scroll-area";
-import type { DashboardEvent } from "./workspace/types";
+import { useEvents } from "./use-events";
 import { useWorkspace } from "./workspace/workspace";
 
-const PAGE_SIZE = 60;
 const isRoomy = "(min-width: 80rem)";
 
 function useIsRoomy() {
@@ -50,19 +53,13 @@ function useAddress() {
   return { read: (name: string) => params.get(name) ?? undefined, change };
 }
 
-type Filter = "all" | Exclude<DeliveryStatus, "waiting">;
-
-const filters: [Filter, string][] = [
+const filters: ["all" | EventFilter, string][] = [
   ["all", "All"],
   ["needs-you", "Needs you"],
-  ["retrying", "Retrying"],
+  ["waiting", "Waiting"],
   ["delivered", "Delivered"],
+  ["not-sent", "Not sent"],
 ];
-
-function hasStatus({ deliveries }: DashboardEvent, filter: Filter): boolean {
-  const status = getMostUrgentStatus(deliveries);
-  return filter === "all" || status === filter || (filter === "retrying" && status === "waiting");
-}
 
 interface ChoiceProps {
   label: string;
@@ -97,59 +94,86 @@ function Choice({ label, all, options, value, onChange }: ChoiceProps) {
   );
 }
 
+const getTitle = (event: Pick<SavedEvent, "summary" | "type"> | undefined) => event?.summary ?? event?.type ?? "Event";
+
+// One event in full. The list only knows the short version, so this reads the rest.
+function OpenedEvent({ details, onOpen }: { details: Live<EventDetails>; onOpen: (event: SavedEvent) => void }) {
+  const { data, isOld, failure, retry } = details;
+  if (data && !isOld) return <EventDetail event={data} getHref={getEventHref} onOpen={onOpen} related={data.related} />;
+  if (!failure) return <RowsSkeleton label="Loading this event" rows={4} />;
+  if (failure.code === "not-found" || failure.code === "invalid-request") {
+    return <EmptyState title="This event is not here">It may belong to another project, or the link is not complete.</EmptyState>;
+  }
+  return <LoadFailure failure={failure} onRetry={retry} />;
+}
+
+// What to do when there is nothing to list. An empty project and a filter that
+// matches nothing are different problems.
+function NoEvents({ search, isFiltered, onReset }: { search: string; isFiltered: boolean; onReset: () => void }) {
+  if (!isFiltered) {
+    return (
+      <EmptyState action={<ButtonLink href="/dashboard/sources">Go to sources</ButtonLink>} title="No events yet">
+        Give a service its webhook URL. Each event it sends shows here within seconds.
+      </EmptyState>
+    );
+  }
+  return (
+    <EmptyState action={<Button onClick={onReset}>Show all events</Button>} title={search ? `Nothing matches “${search}”` : "Nothing here"}>
+      {search ? "Try a customer’s email address, or an order number such as 4490." : "No event fits these filters."}
+    </EmptyState>
+  );
+}
+
 export function EventList() {
-  const { events, sources, destinations, resend, resending } = useWorkspace();
+  const { sources, destinations } = useWorkspace();
   const { read, change } = useAddress();
   const isRoomyNow = useIsRoomy();
   const list = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState(read("q") ?? "");
-  const [shown, setShown] = useState(PAGE_SIZE);
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
 
   const filter = filters.find(([value]) => value === read("status"))?.[0] ?? "all";
-  const sourceId = read("source");
-  const destinationId = read("to");
-  const typed = useDeferredValue(search.trim().toLowerCase());
+  // Someone may follow a link to a source or destination that is gone.
+  const sourceId = sources.find(({ id }) => id === read("source"))?.id;
+  const destinationId = destinations.find(({ id }) => id === read("to"))?.id;
+  const typed = useSettled(search.trim());
 
-  const found = useMemo(
-    () =>
-      events.filter(
-        (event) =>
-          (!sourceId || event.sourceId === sourceId) &&
-          (!destinationId || event.deliveries.some((delivery) => delivery.destinationId === destinationId)) &&
-          (!typed || matchesSearch(event, typed)),
-      ),
-    [events, sourceId, destinationId, typed],
-  );
-  const matching = useMemo(() => found.filter((event) => hasStatus(event, filter)), [found, filter]);
+  const query = new URLSearchParams();
+  if (sourceId) query.set("source", sourceId);
+  if (destinationId) query.set("to", destinationId);
+  if (typed) query.set("q", typed);
+  if (filter !== "all") query.set("status", filter);
+  const { page, isOld, failure, isLoadingMore, loadMore, retry } = useEvents(query.toString());
+  const events = page?.events ?? [];
+  const countAll = page ? Object.values(page.counts).reduce((sum, amount) => sum + amount, 0) : 0;
+  const count = (value: "all" | EventFilter) => (value === "all" ? countAll : (page?.counts[value] ?? 0));
 
-  const opened = events.find(({ id }) => id === read("event"));
+  const openedId = read("event");
   // The last one stays while the panel slides away.
-  const [last, setLast] = useState(opened);
-  if (opened && opened !== last) setLast(opened);
-  const place = matching.findIndex(({ id }) => id === opened?.id);
+  const [lastId, setLastId] = useState(openedId);
+  if (openedId && openedId !== lastId) setLastId(openedId);
+  const details = useLive<EventDetails>(lastId ? `/api/events/${encodeURIComponent(lastId)}` : undefined);
+  const place = events.findIndex(({ id }) => id === openedId);
+  const title = getTitle(events.find(({ id }) => id === lastId) ?? (details.isOld ? undefined : details.data));
 
   function narrow(next: Record<string, string | undefined>) {
     change(next);
-    setShown(PAGE_SIZE);
-    setSelectedIds(new Set());
     list.current?.scrollTo({ top: 0 });
   }
 
-  const open = (event: DashboardEvent | undefined) => change({ event: event?.id });
+  const open = (event: SavedEvent | undefined) => change({ event: event?.id });
 
   function step(by: 1 | -1) {
-    const next = matching[place + by];
-    if (!opened || !next) return;
+    const next = events[place + by];
+    if (!openedId || place === -1 || !next) return;
     open(next);
-    if (place + by >= shown) setShown(shown + PAGE_SIZE);
+    if (place + by >= events.length - 2) void loadMore();
     list.current?.querySelector(`[data-event="${next.id}"]`)?.scrollIntoView({ block: "nearest" });
   }
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       const isTyping = event.target instanceof Element && event.target.closest("input, textarea, [role=menu], [role=radiogroup]");
-      if (isTyping || event.metaKey || event.ctrlKey || event.altKey || !opened) return;
+      if (isTyping || event.metaKey || event.ctrlKey || event.altKey || !openedId) return;
       if (event.key === "j") step(1);
       if (event.key === "k") step(-1);
       if (event.key === "Escape" && isRoomyNow && !document.querySelector("dialog[open], :popover-open")) open(undefined);
@@ -172,7 +196,7 @@ export function EventList() {
     <>
       <IconButton disabled={place <= 0} icon="arrowUp" label="Previous event (K)" onClick={() => step(-1)} size="sm" />
       <IconButton
-        disabled={place === -1 || place === matching.length - 1}
+        disabled={place === -1 || place === events.length - 1}
         icon="arrowDown"
         label="Next event (J)"
         onClick={() => step(1)}
@@ -180,6 +204,39 @@ export function EventList() {
       />
     </>
   );
+
+  let content: ReactNode;
+  if (!page) {
+    content = failure ? <LoadFailure failure={failure} onRetry={retry} /> : <div className="p-4 sm:p-5"><RowsSkeleton label="Loading events" rows={8} /></div>;
+  } else if (events.length === 0) {
+    content = (
+      <div className="py-10">
+        <NoEvents
+          isFiltered={page.query !== ""}
+          onReset={() => {
+            setSearch("");
+            narrow({ q: undefined, status: undefined, source: undefined, to: undefined });
+          }}
+          search={typed}
+        />
+      </div>
+    );
+  } else {
+    content = (
+      <>
+        <EventTable events={events} getHref={getEventHref} onOpen={open} openedId={openedId} />
+        <div className="border-t px-4 py-3 sm:px-5">
+          <LoadMore
+            busy={isLoadingMore}
+            noun="events"
+            onLoadMore={() => void loadMore()}
+            shown={events.length}
+            total={Math.max(events.length, count(filter))}
+          />
+        </div>
+      </>
+    );
+  }
 
   return (
     <DashboardPage
@@ -196,11 +253,7 @@ export function EventList() {
                 <FilterPills
                   label="Status"
                   onChange={(next) => narrow({ status: next === "all" ? undefined : next })}
-                  options={filters.map(([value, label]) => ({
-                    value,
-                    label,
-                    count: found.filter((event) => hasStatus(event, value)).length,
-                  }))}
+                  options={filters.map(([value, label]) => ({ value, label, count: count(value) }))}
                   value={filter}
                 />
               </div>
@@ -216,77 +269,35 @@ export function EventList() {
             </div>
           </div>
           <ScrollArea className="min-h-0 flex-1 lg:overflow-y-auto lg:overscroll-contain" ref={list}>
-            {matching.length > 0 ? (
-              <>
-                <EventTable
-                  events={matching.slice(0, shown)}
-                  getHref={getEventHref}
-                  onOpen={open}
-                  openedId={opened?.id}
-                  selection={{ ids: selectedIds, onChange: setSelectedIds }}
-                />
-                <div className="border-t px-4 py-3 sm:px-5">
-                  <LoadMore
-                    noun="events"
-                    onLoadMore={() => setShown(shown + PAGE_SIZE)}
-                    shown={Math.min(shown, matching.length)}
-                    total={matching.length}
-                  />
-                </div>
-              </>
-            ) : (
-              <div className="py-10">
-                <EmptyState
-                  action={
-                    <Button
-                      onClick={() => {
-                        setSearch("");
-                        narrow({ q: undefined, status: undefined, source: undefined, to: undefined });
-                      }}
-                    >
-                      Show all events
-                    </Button>
-                  }
-                  title={search ? `Nothing matches “${search}”` : filter === "needs-you" ? "Nothing needs you" : "Nothing here"}
-                >
-                  {search
-                    ? "Try a customer’s email address, or an order number such as 4490."
-                    : "No event in the last 24 hours fits these filters."}
-                </EmptyState>
+            {page && failure && (
+              <div className="px-4 pt-3 sm:px-5">
+                <Alert action={<Button onClick={retry} size="sm">Try again</Button>} title={explainFailure(failure).title} tone="waiting">
+                  These events may not be the latest. We keep trying.
+                </Alert>
               </div>
             )}
-            <div className="sticky bottom-4 z-10 px-4">
-              <RecoveryBar
-                matching={matching.length}
-                onClear={() => setSelectedIds(new Set())}
-                onResend={() => {
-                  resend(events.filter(({ id }) => selectedIds.has(id)));
-                  setSelectedIds(new Set());
-                }}
-                onSelectAll={() => setSelectedIds(new Set(matching.map(({ id }) => id)))}
-                progress={resending && resending.total > 1 ? resending : undefined}
-                selected={selectedIds.size}
-              />
+            <div aria-busy={isOld} className={cx("transition-opacity duration-150", isOld && "opacity-60")}>
+              {content}
             </div>
           </ScrollArea>
         </div>
-        {isRoomyNow && opened && (
+        {isRoomyNow && openedId && (
           <aside aria-label="Event" className="flex w-[27rem] shrink-0 flex-col border-l">
             <header className="flex shrink-0 items-start gap-1 pt-5 pr-3 pb-3 pl-5">
-              <h2 className="min-w-0 flex-1 text-lg/6 font-medium tracking-[-0.015em] text-balance wrap-anywhere">{opened.summary}</h2>
+              <h2 className="min-w-0 flex-1 text-lg/6 font-medium tracking-[-0.015em] text-balance wrap-anywhere">{title}</h2>
               <div className="-mt-0.5 flex shrink-0">
                 {steps}
                 <IconButton icon="close" label="Close (Esc)" onClick={() => open(undefined)} size="sm" />
               </div>
             </header>
-            <ScrollArea className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-8" key={opened.id}>
-              <EventDetail event={opened} onOpen={open} />
+            <ScrollArea className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-8" key={openedId}>
+              <OpenedEvent details={details} onOpen={open} />
             </ScrollArea>
           </aside>
         )}
         {!isRoomyNow && (
-          <SidePanel onClose={() => open(undefined)} open={opened !== undefined} title={last?.summary ?? "Event"}>
-            {last && <EventDetail event={last} key={last.id} onOpen={open} />}
+          <SidePanel onClose={() => open(undefined)} open={openedId !== undefined} title={title}>
+            {lastId && <OpenedEvent details={details} key={lastId} onOpen={open} />}
           </SidePanel>
         )}
       </div>

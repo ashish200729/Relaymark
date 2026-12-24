@@ -1,13 +1,16 @@
 "use client";
 
+import type { EventPage } from "@relaymark/shared";
 import { useRouter } from "next/navigation";
-import { useDeferredValue, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { RouteMark } from "@/components/events/route-mark";
 import { SourceGlyph } from "@/components/events/source-kinds";
 import { useModal } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { cx } from "@/lib/cx";
-import { getEventHref, matchesSearch } from "./find-events";
+import { useLive } from "@/lib/use-live";
+import { useSettled } from "@/lib/use-settled";
+import { getEventHref } from "./find-events";
 import { sections, settings } from "./sections";
 import { useWorkspace } from "./workspace/workspace";
 
@@ -25,19 +28,19 @@ interface Group {
   results: Result[];
 }
 
-function useResults(search: string): Group[] {
-  const { events, incidents, sources, destinations } = useWorkspace();
-  return useMemo(() => {
+function useResults(search: string): { groups: Group[]; isSearching: boolean } {
+  const { sources, destinations } = useWorkspace();
+  // Events only once there is something to look for: the newest few tell nobody anything.
+  const wanted = useSettled(search.trim());
+  const { data, isOld, failure } = useLive<EventPage>(wanted ? `/api/events?q=${encodeURIComponent(wanted)}` : undefined);
+  const found = wanted ? data : undefined;
+  const isSearching = search.trim() !== wanted || (wanted !== "" && !failure && (!data || isOld));
+
+  const groups = useMemo(() => {
     const typed = search.trim().toLowerCase();
     const matches = ({ label, note = "" }: Result) => `${label} ${note}`.toLowerCase().includes(typed);
 
     const pages = [...sections, settings].map(({ href, label, icon }) => ({ href, label, mark: <Icon name={icon} /> }));
-    const problems = incidents.map(({ id, title, status }) => ({
-      href: `/dashboard/incidents/${id}`,
-      label: title,
-      note: status === "delivered" ? "Fixed" : "Open",
-      mark: <Icon name="flag" />,
-    }));
     const places = [
       ...sources.map(({ id, name, kind }) => ({
         href: `/dashboard/sources/${id}`,
@@ -52,24 +55,22 @@ function useResults(search: string): Group[] {
         mark: <Icon name="app" />,
       })),
     ];
-    // Events only once there is something to look for: the newest few tell nobody anything.
-    const found = typed ? events.filter((event) => matchesSearch(event, typed)).slice(0, MAX_EVENTS) : [];
 
     return [
       {
         title: "Events",
-        results: found.map((event) => ({
+        results: (found?.events ?? []).slice(0, MAX_EVENTS).map((event) => ({
           href: getEventHref(event),
-          label: event.summary,
-          note: event.type,
+          label: event.summary ?? event.type,
+          note: event.summary ? event.type : event.source,
           mark: <RouteMark className="-mx-1" deliveries={event.deliveries} />,
         })),
       },
       { title: "Pages", results: pages.filter(matches) },
-      { title: "Incidents", results: problems.filter(matches) },
       { title: "Sources and destinations", results: places.filter(matches) },
     ].filter(({ results }) => results.length > 0);
-  }, [search, events, incidents, sources, destinations]);
+  }, [search, found, sources, destinations]);
+  return { groups, isSearching };
 }
 
 function SearchContent({ onClose }: { onClose: () => void }) {
@@ -78,7 +79,7 @@ function SearchContent({ onClose }: { onClose: () => void }) {
   const list = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState("");
   const [active, setActive] = useState(0);
-  const groups = useResults(useDeferredValue(search));
+  const { groups, isSearching } = useResults(search);
   const all = groups.flatMap(({ results }) => results);
 
   function open(result: Result | undefined) {
@@ -163,7 +164,9 @@ function SearchContent({ onClose }: { onClose: () => void }) {
         ))}
         {all.length === 0 && (
           <p className="px-6 py-12 text-center text-sm text-muted-foreground" role="status">
-            Nothing matches “{search}”. Try an email address or an order number, such as 4490.
+            {isSearching
+              ? "Searching your events…"
+              : `Nothing matches “${search}”. Try an email address or an order number, such as 4490.`}
           </p>
         )}
       </div>

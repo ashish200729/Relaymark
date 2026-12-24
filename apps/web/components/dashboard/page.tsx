@@ -12,13 +12,13 @@ interface DashboardPageProps {
   actions?: ReactNode;
   // The page fills the sheet and scrolls its own parts.
   isFilled?: boolean;
-  // Nothing on the page is made up.
-  isReal?: boolean;
+  // The page shows made-up events.
+  isSample?: boolean;
   children: ReactNode;
 }
 
 // The bar at the top of every dashboard page, and the page under it.
-export function DashboardPage({ title, parent, actions, isFilled = false, isReal = false, children }: DashboardPageProps) {
+export function DashboardPage({ title, parent, actions, isFilled = false, isSample = false, children }: DashboardPageProps) {
   const Frame = isFilled ? "div" : ScrollArea;
   return (
     <Frame className={cx("flex min-h-0 flex-1 flex-col lg:overscroll-contain", !isFilled && "lg:overflow-y-auto")}>
@@ -35,10 +35,10 @@ export function DashboardPage({ title, parent, actions, isFilled = false, isReal
         <h1 className="min-w-0 truncate px-1 text-ui font-medium">{title}</h1>
         <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
           {actions}
-          {!isReal && (
+          {isSample && (
             <span
               className="rounded-full border border-dashed border-border-strong px-2.5 text-xs/6 text-muted-foreground"
-              title="Receiving events is not built yet. The events here are made up and stay in this tab. Your sources and destinations are real."
+              title="Delivering events is not built yet. The events on this page are made up and stay in this tab. The Events page shows the ones that really arrived."
             >
               Sample data
             </span>

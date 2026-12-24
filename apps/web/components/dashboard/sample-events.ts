@@ -1,5 +1,5 @@
-import type { AttemptResult, Destination, SourceKind } from "@relaymark/shared";
-import { isSuccess, type Attempt } from "@/components/events/types";
+import type { Attempt, AttemptResult, Destination, SourceKind } from "@relaymark/shared";
+import { isSuccess } from "@/components/events/types";
 import {
   createRandom,
   makeChecks,
@@ -16,14 +16,13 @@ import {
   pick,
   type Moment,
   type Random,
-} from "./workspace/moments";
+} from "@relaymark/shared/samples";
 import { getDestinationsFor, getSending } from "./find-routes";
-import type { DashboardDelivery, DashboardEvent, DashboardSource, Incident } from "./workspace/types";
+import type { SampleDelivery, SampleEvent, DashboardSource, Incident } from "./workspace/types";
 
-// Relaymark does not receive webhooks yet. This makes up one day at a small
-// shop, sent along the real routes someone set up, so the pages about events can
-// be seen with believable data. When the API can list
-// real events, read those instead and delete this file and workspace/.
+// Relaymark does not deliver events yet. This makes up one day at a small shop,
+// sent along the real routes someone set up, so incidents and the playground can
+// be seen with believable data. When incidents are real, delete this file.
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -118,8 +117,8 @@ function makeProblems(now: number, sending: DashboardSource[], destinations: Des
 }
 
 // Plays out every try, up to now.
-function deliver(random: Random, id: string, type: string, receivedAt: number, now: number, to: Destination, problems: Problem[]): DashboardDelivery {
-  const delivery: DashboardDelivery = {
+function deliver(random: Random, id: string, type: string, receivedAt: number, now: number, to: Destination, problems: Problem[]): SampleDelivery {
+  const delivery: SampleDelivery = {
     id: `${id}_${to.id}`,
     destinationId: to.id,
     app: to.name,
@@ -179,7 +178,7 @@ export function makeEvent(
   moment: Moment,
   receivedAt: number,
   source: DashboardSource,
-): Omit<DashboardEvent, "deliveries"> {
+): Omit<SampleEvent, "deliveries"> {
   const { body, ...rest } = moment;
   return {
     ...rest,
@@ -224,7 +223,7 @@ export function makeHistory(now: number, sources: DashboardSource[], destination
   const random = createRandom(20_261_222);
   const sending = getSending(sources, destinations);
   const problems = makeProblems(now, sending, destinations);
-  const events = makeMoments(random, now).flatMap(([receivedAt, moment]): DashboardEvent[] => {
+  const events = makeMoments(random, now).flatMap(([receivedAt, moment]): SampleEvent[] => {
     const senders = sending.filter(({ kind }) => kind === moment.kind);
     if (senders.length === 0) return [];
     const source = pick(random, senders);

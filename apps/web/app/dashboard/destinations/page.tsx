@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Destinations" };
 
 export default function DestinationsPage() {
   return (
-    <DashboardPage isReal title="Destinations">
+    <DashboardPage title="Destinations">
       <Destinations />
     </DashboardPage>
   );

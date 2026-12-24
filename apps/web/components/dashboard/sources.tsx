@@ -24,14 +24,17 @@ export const lacksSecret = ({ kind, hasSecret }: DashboardSource) => needsSecret
 export function getSourceState(source: DashboardSource): StateWords {
   if (!source.isEnabled) return { label: "Disabled", icon: "pause", tone: "quiet" };
   if (lacksSecret(source)) return { label: "Needs its secret", icon: "clock", tone: "waiting" };
-  return { label: "Ready", icon: "check", tone: "quiet" };
+  if (source.lastRefusal) return { label: "Refused an event", icon: "alert", tone: "attention" };
+  return source.isConnected
+    ? { label: "Receiving", icon: "check", tone: "quiet" }
+    : { label: "No events yet", icon: "clock", tone: "quiet" };
 }
 
 export function DeleteSource({ source, onClose, leaveTo }: { source: DashboardSource | undefined; onClose: () => void; leaveTo?: string }) {
   const { remove } = useWorkspace();
   return (
     <DeleteDialog item={source} onClose={onClose} onDelete={(id) => remove(`/api/sources/${id}`, leaveTo)}>
-      Its webhook address stops working at once, and cannot be brought back. To stop it for a while, disable it instead.
+      Its webhook address stops working at once, and cannot be brought back. Events that already arrived stay. To stop it for a while, disable it instead.
     </DeleteDialog>
   );
 }

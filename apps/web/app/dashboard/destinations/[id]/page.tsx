@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Destinations" };
 
 export default function Page({ params }: PageProps<"/dashboard/destinations/[id]">) {
   return (
-    <Suspense fallback={<DashboardPage isReal title="Destinations">{null}</DashboardPage>}>
+    <Suspense fallback={<DashboardPage title="Destinations">{null}</DashboardPage>}>
       <DestinationPage params={params} />
     </Suspense>
   );
