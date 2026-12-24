@@ -26,8 +26,13 @@ end`;
 const byUrgency = sql.raw(`array[${DELIVERY_STATUSES.map((status) => `'${status}'`).join(", ")}]`);
 const mostUrgent = sql<DeliveryStatus>`coalesce((${byUrgency})[min(array_position(${byUrgency}, ${deliveryStatus}))], 'not-sent')`;
 
-// The most urgent of an event's deliveries stands for the event.
-const eventStatus = sql<DeliveryStatus>`(select ${mostUrgent} from ${deliveries} where ${deliveries.eventId} = ${events.id})`;
+// The most urgent of an event's deliveries stands for the event. In an incident,
+// only the one that failed in it counts.
+const getEventStatus = (incidentId?: string) => {
+  const ofIncident = incidentId ? sql` and ${deliveries.incidentId} = ${incidentId}` : sql``;
+  return sql<DeliveryStatus>`(select ${mostUrgent} from ${deliveries} where ${deliveries.eventId} = ${events.id}${ofIncident})`;
+};
+const eventStatus = getEventStatus();
 
 const statusesOf: Record<EventFilter, DeliveryStatus[]> = {
   "needs-you": ["needs-you"],
@@ -146,7 +151,7 @@ export async function listEvents(db: Database, ownerId: string, query: EventQuer
     and(
       isMine(ownerId),
       ...matches(query),
-      status ? inArray(eventStatus, statusesOf[status]) : undefined,
+      status ? inArray(getEventStatus(query.incidentId), statusesOf[status]) : undefined,
       beforeId
         ? sql`(${events.receivedAt}, ${events.id}) < (select before.received_at, before.id from ${events} before where before.id = ${beforeId})`
         : undefined,
@@ -158,7 +163,7 @@ export async function listEvents(db: Database, ownerId: string, query: EventQuer
 
 // How many events there are of each status, whichever one is chosen.
 export async function countEvents(db: Database, ownerId: string, query: EventQuery): Promise<Record<EventFilter, number>> {
-  const status = eventStatus.as("status");
+  const status = getEventStatus(query.incidentId).as("status");
   const each = db
     .select({ status })
     .from(events)

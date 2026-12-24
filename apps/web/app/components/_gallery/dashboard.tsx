@@ -1,9 +1,9 @@
 "use client";
 
-import { checkName, type Connections, type Destination, type TestResult, type DeliveryStatus } from "@relaymark/shared";
+import { checkName, INCIDENT_STATUSES, type Connections, type Destination, type IncidentDetails, type TestResult, type DeliveryStatus } from "@relaymark/shared";
 import { useState } from "react";
 import { Activity } from "@/components/dashboard/activity";
-import { ConnectionRow } from "@/components/dashboard/connection-row";
+import { ConnectionRow, State } from "@/components/dashboard/connection-row";
 import { ConnectionSwitches } from "@/components/dashboard/connection-switches";
 import { DestinationMark, getDestinationState } from "@/components/dashboard/destinations";
 import { Health, HealthKey } from "@/components/dashboard/health";
@@ -15,6 +15,10 @@ import { TestAnswer } from "@/components/dashboard/test-answer";
 import { SamplesProvider, useSamples } from "@/components/dashboard/workspace/samples";
 import { WorkspaceProvider } from "@/components/dashboard/workspace/workspace";
 import { RouteMark, statusWords } from "@/components/events/route-mark";
+import { Answers } from "@/components/incidents/answers";
+import { Recovery } from "@/components/incidents/recovery";
+import { Story } from "@/components/incidents/story";
+import { incidentWords } from "@/components/incidents/words";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/dialog";
 import { Menu } from "@/components/ui/menu";
@@ -59,6 +63,51 @@ const connections: Connections = {
     destination("test", "Test app", { url: null }),
     destination("old", "The old shop, before we moved", { isEnabled: false }),
   ],
+};
+
+const at = (minutes: number) => new Date(now - 60 * 60_000 + minutes * 60_000).toISOString();
+
+const reasons: IncidentDetails["reasons"] = [
+  { result: { kind: "response", status: 500, body: '{"error":"The database is not available."}' }, deliveries: 142 },
+  { result: { kind: "no-response", reason: "No answer within 10 seconds" }, deliveries: 11 },
+];
+
+const incident: IncidentDetails = {
+  id: "sample",
+  status: "recovering",
+  destinationId: "shop",
+  destination: "Shop app",
+  startedAt: at(0),
+  lastFailedAt: at(20),
+  acceptedAt: at(21),
+  resolvedAt: null,
+  affected: 142,
+  recoveredAutomatically: 132,
+  recoveredManually: 6,
+  waiting: 0,
+  needsYou: 4,
+  customers: 61,
+  isSimulated: false,
+  reason: reasons[0] ?? null,
+  reasons,
+  steps: [
+    { kind: "started", at: at(0), event: "Maya Okafor paid $84.00" },
+    { kind: "gave-up", at: at(18), until: at(20), deliveries: 4 },
+    { kind: "accepted", at: at(21) },
+    { kind: "replayed", at: at(30), deliveries: 6 },
+  ],
+  progress: [
+    [0, 6, 0],
+    [4, 38, 0],
+    [9, 81, 0],
+    [15, 120, 0],
+    [20, 142, 0],
+    [22, 142, 31],
+    [25, 142, 88],
+    [29, 142, 132],
+    [31, 142, 138],
+    [40, 142, 138],
+  ].map(([minutes = 0, affected = 0, recovered = 0]) => ({ at: at(minutes), affected, recovered })),
 };
 
 const outcomes: DeliveryStatus[][] = [
@@ -118,6 +167,22 @@ function Figures() {
       <Example title="Route" note="Each line is drawn the way its events are doing.">
         <div className="rounded-2xl bg-card">
           <Route day={day} />
+        </div>
+      </Example>
+      <Example title="Incident" note="What failed and what came back. Only what is missing now has a colour.">
+        <ul className="flex flex-wrap gap-x-8 gap-y-3">
+          {INCIDENT_STATUSES.map((status) => (
+            <li key={status}>
+              <State {...incidentWords[status]} />
+            </li>
+          ))}
+        </ul>
+        <Recovery incident={incident} />
+        <div className="mt-8 grid gap-10 sm:grid-cols-2">
+          <Story incident={incident} />
+          <div>
+            <Answers affected={incident.affected} reasons={reasons} />
+          </div>
         </div>
       </Example>
       <Example title="Health" note="One day of a destination, a quarter of an hour at a time.">

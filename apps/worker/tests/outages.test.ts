@@ -3,7 +3,7 @@ import { after, before, describe, test, type TestContext } from "node:test";
 import { finishAttempt, schema, startAttempt } from "@relaymark/db";
 import { createTestDatabase } from "@relaymark/db/testing";
 import { asc, eq, inArray, sql } from "drizzle-orm";
-import { createShop } from "./shop.ts";
+import { createShop, until } from "./shop.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 before(async () => {
@@ -43,6 +43,28 @@ async function openShop(context: TestContext, apps = 1) {
     change: (id: string, changes: Partial<typeof schema.incidents.$inferInsert>) =>
       db.update(schema.incidents).set(changes).where(eq(schema.incidents.id, id)),
   };
+}
+
+// Starts an attempt that fails, and does something else while its answer is being
+// saved: it has its time and its locks, but is not committed.
+async function whileSaving(shop: Awaited<ReturnType<typeof openShop>>, eventId: string, work: (tx: { isWaiting: (amount: number) => Promise<unknown> }) => Promise<void>) {
+  const { db, queue } = shop;
+  const [delivery] = await shop.readDeliveries(eventId);
+  const job = { id: delivery?.jobId ?? "", deliveryId: delivery?.id ?? "" };
+  await startAttempt(db, queue, job);
+  let saving: ReturnType<typeof finishAttempt> | undefined;
+  await db.transaction(async (tx) => {
+    await tx.select().from(schema.deliveryAttempts).where(eq(schema.deliveryAttempts.deliveryId, job.deliveryId)).for("update");
+    const blocked = sql`with recursive blocked as (
+      select pid from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))
+      union select next.pid from pg_stat_activity next join blocked on blocked.pid = any(pg_blocking_pids(next.pid))
+    ) select pid from blocked`;
+    const isWaiting = (amount: number) => until(async () => (await tx.execute(blocked)).rows.length >= amount, 10);
+    saving = finishAttempt(db, queue, job, 1, down);
+    await isWaiting(1);
+    await work({ isWaiting });
+  });
+  return saving;
 }
 
 describe("outages", { concurrency: 4 }, () => {
@@ -103,6 +125,35 @@ describe("outages", { concurrency: 4 }, () => {
     assert.equal(incidents.length, 2);
     assert.equal((await shop.readDeliveries(later))[0]?.incidentId, incidents[1]?.id);
     assert.equal((await shop.readDeliveries(left))[0]?.incidentId, incidents[0]?.id, "the first stays where it was");
+  });
+
+  test("a failure that is saved late does not undo a recovery that came after it", async (context) => {
+    const shop = await openShop(context);
+    const [slow = "", fine = "", started = ""] = await shop.receiveMany(3);
+    await shop.attempt(started, down);
+
+    await whileSaving(shop, slow, async () => void (await shop.attempt(fine, ok)));
+
+    const [incident, ...others] = await shop.readIncidents();
+    assert.equal(others.length, 0);
+    assert.equal((await shop.readDeliveries(slow))[0]?.incidentId, incident?.id);
+    assert.ok(incident?.acceptedAt, "the last thing the app did was to accept an event");
+    assert.ok(incident.lastFailedAt < incident.acceptedAt);
+  });
+
+  test("an app can be deleted while its first failure is being saved", async (context) => {
+    const shop = await openShop(context);
+    const [id = ""] = await shop.receiveMany(1);
+    let deleting: Promise<unknown> | undefined;
+    const outcome = await whileSaving(shop, id, async ({ isWaiting }) => {
+      deleting = shop.db.delete(schema.apps).where(eq(schema.apps.id, shop.apps[0]?.id ?? "")).then();
+      await isWaiting(2);
+    });
+    await deleting;
+    assert.equal(outcome?.state, "retrying");
+    const [incident] = await shop.db.select().from(schema.incidents).where(eq(schema.incidents.projectId, shop.source.projectId));
+    assert.equal(incident?.appId, null);
+    assert.equal(incident?.appName, "App 1");
   });
 
   test("giving up is told once, and told again when it happens again after it was read", async (context) => {

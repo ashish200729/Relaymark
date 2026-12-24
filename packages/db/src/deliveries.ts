@@ -13,6 +13,14 @@ const INTERRUPTED = "Relaymark stopped before an answer came. The event may have
 // when another job has taken over since: then this one must do nothing, or the
 // event would be sent once too often.
 async function lockDelivery(tx: Transaction, { id: jobId, deliveryId }: Job) {
+  // The app first, because deleting one locks it before its deliveries. The other
+  // way around, the two would wait for each other.
+  await tx
+    .select({ id: apps.id })
+    .from(apps)
+    .innerJoin(deliveries, eq(deliveries.appId, apps.id))
+    .where(eq(deliveries.id, deliveryId))
+    .for("key share", { of: apps });
   const [found] = await tx
     .select({
       delivery: getTableColumns(deliveries),
