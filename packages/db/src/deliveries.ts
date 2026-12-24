@@ -1,10 +1,10 @@
 import type { AttemptResult } from "@relaymark/shared";
-import { and, eq, getTableColumns, inArray, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./client.ts";
 import { isQueued, newJobId, type AddJobs, type Job, type Queue } from "./queue.ts";
 import { recordArrival, recordFailure } from "./outages.ts";
 import { getNextAttempt } from "./retries.ts";
-import { apps, deliveries, deliveryAttempts, events, OPEN_STATES, sources } from "./schema.ts";
+import { apps, deliveries, deliveryAttempts, events, OPEN_STATES, replays, sources } from "./schema.ts";
 import type { Transaction } from "./setup.ts";
 
 const INTERRUPTED = "Relaymark stopped before an answer came. The event may have arrived.";
@@ -164,44 +164,80 @@ export async function finishAttempt(
   });
 }
 
-const REQUEUED_AT_ONCE = 500;
+// What someone can send again: Relaymark gave up on it, or waits for the next
+// try. Never what arrived, and never what is on its way at this moment.
+export const canSendAgain = inArray(deliveries.state, ["failed", "retrying"]);
 
-// Gives a job to every delivery that should have one and does not: saved before
-// there was a worker, held while its app was disabled, or lost with the queue.
-// Returns how many there were.
-export async function requeueStranded(db: Database, queue: Queue): Promise<number> {
+// Starts the chosen deliveries from the beginning, and returns how many there
+// were. The database checks the state while it changes each one, so of two
+// requests at the same moment only the first finds anything. The job of a try
+// that was already planned is no longer theirs, and does nothing.
+export async function restartDeliveries(tx: Transaction, replayId: string, isChosen: SQL | undefined): Promise<number> {
+  const { rowCount } = await tx
+    .update(deliveries)
+    .set({
+      state: "pending",
+      jobId: null,
+      replayId,
+      earlierAttempts: sql`${deliveries.attempts}`,
+      firstAttemptAt: null,
+      nextAttemptAt: null,
+      finishedAt: null,
+    })
+    .from(apps)
+    .where(and(eq(apps.id, deliveries.appId), eq(apps.isEnabled, true), canSendAgain, isChosen));
+  return rowCount ?? 0;
+}
+
+const QUEUED_AT_ONCE = 500;
+
+// Gives a job to every open delivery that has none and could be sent now, a part
+// at a time. Two workers can do this at the same time. Returns how many there were.
+async function giveJobs(db: Database, queue: Queue, { which, isUrgent = false }: { which?: SQL; isUrgent?: boolean } = {}): Promise<number> {
   const addJobs = await queue.open();
   let total = 0;
   for (;;) {
     const found = await db.transaction(async (tx) => {
-      const stranded = await tx
+      const without = await tx
         .select({ id: deliveries.id })
         .from(deliveries)
         .innerJoin(apps, eq(apps.id, deliveries.appId))
-        .where(and(eq(apps.isEnabled, true), sql`${deliveries.state} in ${OPEN_STATES}`, sql`not ${isQueued(deliveries.jobId)}`))
-        .limit(REQUEUED_AT_ONCE)
-        // Two workers can do this at the same time.
+        .where(and(eq(apps.isEnabled, true), sql`${deliveries.state} in ${OPEN_STATES}`, sql`not ${isQueued(deliveries.jobId)}`, which))
+        .limit(QUEUED_AT_ONCE)
         .for("update", { of: deliveries, skipLocked: true });
-      if (stranded.length === 0) return 0;
+      if (without.length === 0) return 0;
       const given = await tx
         .update(deliveries)
         .set({ jobId: sql`gen_random_uuid()` })
         .where(
           inArray(
             deliveries.id,
-            stranded.map(({ id }) => id),
+            without.map(({ id }) => id),
           ),
         )
         .returning();
       await addJobs(
         tx,
         given.flatMap(({ id, jobId, appId, attempts, nextAttemptAt }) =>
-          jobId && appId ? [{ id: jobId, deliveryId: id, appId, startAt: nextAttemptAt, isRetry: attempts > 0 }] : [],
+          jobId && appId
+            ? [{ id: jobId, deliveryId: id, appId, startAt: nextAttemptAt, isRetry: attempts > 0 && !isUrgent, isUrgent }]
+            : [],
         ),
       );
       return given.length;
     });
     total += found;
-    if (found < REQUEUED_AT_ONCE) return total;
+    if (found < QUEUED_AT_ONCE) return total;
   }
+}
+
+// For deliveries that should have a job and do not: saved before there was a
+// worker, held while their app was disabled, or lost with the queue.
+export const requeueStranded = (db: Database, queue: Queue): Promise<number> => giveJobs(db, queue);
+
+// Many at once go at the pace of retries, so an app that just came back is not
+// flooded. For one, someone is watching.
+export async function queueReplay(db: Database, queue: Queue, replayId: string): Promise<number> {
+  const [replay] = await db.select({ total: replays.total }).from(replays).where(eq(replays.id, replayId));
+  return giveJobs(db, queue, { which: eq(deliveries.replayId, replayId), isUrgent: replay?.total === 1 });
 }

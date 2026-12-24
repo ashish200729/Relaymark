@@ -11,7 +11,7 @@ import type { Database } from "./client.ts";
 import { apps, deliveries, deliveryAttempts, events, projects, sources } from "./schema.ts";
 
 // Every read starts here, so nobody can reach the events of someone else.
-const isMine = (ownerId: string) =>
+export const isMine = (ownerId: string) =>
   sql`${events.projectId} = (select ${projects.id} from ${projects} where ${projects.ownerId} = ${ownerId})`;
 
 // A delivery whose app was deleted before it arrived has nowhere to go.
@@ -36,12 +36,14 @@ const statusesOf: Record<EventFilter, DeliveryStatus[]> = {
   "not-sent": ["not-sent"],
 };
 
+// What the source is called now, or was called when it was deleted.
+export const sourceName = sql<string | null>`coalesce(${sources.name}, ${events.sourceName})`;
+
 // Everything but the payload, which can be large.
 const listed = {
   id: events.id,
   sourceId: events.sourceId,
-  // What the source is called now, or was called when it was deleted.
-  sourceName: sql<string | null>`coalesce(${sources.name}, ${events.sourceName})`,
+  sourceName,
   kind: events.sourceKind,
   type: events.type,
   summary: events.summary,
@@ -116,7 +118,7 @@ const searched = [
   sources.name,
 ];
 
-const matches = ({ sourceId, destinationId, incidentId, search, from, to, isSimulated }: EventQuery) => [
+export const matches = ({ sourceId, destinationId, incidentId, search, from, to, isSimulated }: Partial<EventQuery>) => [
   sourceId ? eq(events.sourceId, sourceId) : undefined,
   destinationId
     ? sql`exists (select 1 from ${deliveries} where ${deliveries.eventId} = ${events.id} and ${deliveries.appId} = ${destinationId})`

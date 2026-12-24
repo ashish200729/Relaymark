@@ -3,6 +3,7 @@ import {
   createDatabase,
   createQueue,
   HEARTBEAT_INTERVAL_MS,
+  queueReplay,
   recordHeartbeat,
   requeueStranded,
 } from "@relaymark/db";
@@ -57,6 +58,9 @@ export async function runWorker({ databaseUrl, secretsKey, sendEvent, log, signa
           log.error({ err: error, deliveryId: job.deliveryId }, "delivery failed");
           throw error;
         }
+      },
+      async startReplay(replayId) {
+        log.info({ replayId, deliveries: await queueReplay(db, queue, replayId) }, "replay queued");
       },
       signal,
       stopTimeoutMs: STOP_TIMEOUT_MS,

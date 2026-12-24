@@ -1,4 +1,5 @@
 import type { AttemptResult } from "./connections.ts";
+import type { IncidentReason } from "./incidents.ts";
 import type { SourceKind } from "./setup.ts";
 
 export const MAX_REPLAY_IDS = 500;
@@ -34,10 +35,14 @@ export interface ReplayPreview {
 export interface Replay {
   id: string;
   at: string;
+  // The next four add up to it, unless some were sent again after this, or lost
+  // their destination.
   total: number;
-  // Waiting, being sent, or retried by itself.
+  // Not tried yet, or on their way right now.
   waiting: number;
   delivered: number;
+  // Failed again. Relaymark keeps trying by itself.
+  retrying: number;
   // Relaymark gave up on these again.
   needsYou: number;
 }
@@ -63,8 +68,25 @@ export interface AttentionItem {
   result: AttemptResult | null;
 }
 
+// A destination that needs someone, and why.
+export interface AttentionGroup {
+  destinationId: string;
+  destination: string;
+  isDestinationEnabled: boolean;
+  deliveries: number;
+  // The last answers, the most common one first. Without what they said.
+  reasons: IncidentReason[];
+  incidentIds: string[];
+}
+
+export const ATTENTION_PER_PAGE = 50;
+export const MAX_ATTENTION_ITEMS = 500;
+
 export interface AttentionPage {
+  // The last one that Relaymark gave up on comes first.
   items: AttentionItem[];
+  // Every destination, also those with nothing among these items.
+  groups: AttentionGroup[];
   hasMore: boolean;
   total: number;
 }

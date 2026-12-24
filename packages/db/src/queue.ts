@@ -8,6 +8,9 @@ import type { Transaction } from "./setup.ts";
 // "make the next attempt for this delivery now". The deliveries table stays the
 // truth: a job that is lost can always be made again from it.
 const NAME = "deliver";
+// Each job here says "give every delivery of this replay its job". Hundreds of
+// them take a moment, and whoever asked should not have to wait for it.
+const REPLAYS = "replay";
 
 // Longer than an attempt can take, so a job that runs out of time belonged to a
 // worker that stopped. pg-boss then hands it to another one.
@@ -42,6 +45,8 @@ export interface NewJob extends Job {
   // Empty for now.
   startAt?: Date | null;
   isRetry: boolean;
+  // Someone is waiting for exactly this one, so it goes before the others.
+  isUrgent?: boolean;
 }
 
 export const newJobId = () => randomUUID();
@@ -49,10 +54,12 @@ export const newJobId = () => randomUUID();
 // Adds jobs in the transaction that saves what they are about. Either both are
 // there, or neither.
 export type AddJobs = (tx: Transaction, jobs: NewJob[]) => Promise<void>;
+export type AddReplay = (tx: Transaction, replayId: string) => Promise<void>;
 
 export interface Queue {
-  // Call this before the transaction: the first time, it reads from the database.
+  // Call these before the transaction: the first time, they read from the database.
   open: () => Promise<AddJobs>;
+  openReplays: () => Promise<AddReplay>;
   close: () => Promise<void>;
 }
 
@@ -70,8 +77,10 @@ export async function migrateQueue(db: Database): Promise<void> {
   boss.on("error", () => {});
   await boss.start();
   try {
-    await boss.createQueue(NAME, queueOptions);
-    await boss.updateQueue(NAME, queueOptions);
+    for (const name of [NAME, REPLAYS]) {
+      await boss.createQueue(name, queueOptions);
+      await boss.updateQueue(name, queueOptions);
+    }
   } finally {
     await boss.stop({ close: false });
   }
@@ -93,25 +102,35 @@ export function createQueue(db: Database, onError: OnError): Queue {
     }
   }
 
+  // After a failure, such as a database that is down, the next one tries again.
+  const getBoss = () =>
+    (opening ??= start().catch((error: unknown) => {
+      opening = undefined;
+      throw error;
+    }));
+
   return {
     async open() {
-      // After a failure, such as a database that is down, the next one tries again.
-      opening ??= start().catch((error: unknown) => {
-        opening = undefined;
-        throw error;
-      });
-      const boss = await opening;
+      const boss = await getBoss();
       return async (tx, jobs) => {
         if (jobs.length === 0) return;
         const inserts = jobs.map(
-          ({ id, deliveryId, appId, startAt, isRetry }): JobInsert => ({
+          ({ id, deliveryId, appId, startAt, isRetry, isUrgent }): JobInsert => ({
             id,
             data: { deliveryId },
             startAfter: startAt ?? undefined,
+            priority: isUrgent ? 1 : 0,
             group: { id: appId, ...(isRetry && { tier: "retry" }) },
           }),
         );
         await boss.insert(NAME, inserts, { db: fromDrizzle(tx, sql) });
+      };
+    },
+
+    async openReplays() {
+      const boss = await getBoss();
+      return async (tx, replayId) => {
+        await boss.insert(REPLAYS, [{ data: { replayId } }], { db: fromDrizzle(tx, sql) });
       };
     },
 
@@ -128,6 +147,8 @@ export interface ConsumerOptions {
   concurrency: number;
   onError: OnError;
   handle: (job: Job) => Promise<void>;
+  // Gives the deliveries of a replay their jobs.
+  startReplay: (replayId: string) => Promise<void>;
   // Takes no new jobs once this aborts, and gives the current ones this long to finish.
   signal: AbortSignal;
   stopTimeoutMs: number;
@@ -143,7 +164,7 @@ const POLL_SECONDS = 10;
 // Hands jobs to the worker until the signal aborts. Waits for the database when
 // it is not there yet, or not migrated yet.
 export async function consumeJobs(options: ConsumerOptions): Promise<void> {
-  const { url, concurrency, onError, handle, signal, stopTimeoutMs } = options;
+  const { url, concurrency, onError, handle, startReplay, signal, stopTimeoutMs } = options;
   const boss = new PgBoss({
     connectionString: url,
     application_name: "relaymark worker",
@@ -167,16 +188,18 @@ export async function consumeJobs(options: ConsumerOptions): Promise<void> {
     if (signal.aborted) return stopped;
     throw error;
   }
+  const polling = {
+    pollingIntervalSeconds: 2,
+    notifyPollingIntervalSeconds: POLL_SECONDS,
+    // While there is more to do, the next job starts as soon as one is done.
+    burstWhenBatchFull: true,
+  };
+  await boss.work<{ replayId: string }>(REPLAYS, polling, async ([job]) => {
+    if (job) await startReplay(job.data.replayId);
+  });
   await boss.work<Pick<Job, "deliveryId">>(
     NAME,
-    {
-      localConcurrency: concurrency,
-      groupConcurrency: PER_APP,
-      pollingIntervalSeconds: 2,
-      notifyPollingIntervalSeconds: POLL_SECONDS,
-      // While there is more to do, the next job starts as soon as one is done.
-      burstWhenBatchFull: true,
-    },
+    { ...polling, localConcurrency: concurrency, groupConcurrency: PER_APP },
     async ([job]) => {
       if (job) await handle({ id: job.id, deliveryId: job.data.deliveryId });
     },

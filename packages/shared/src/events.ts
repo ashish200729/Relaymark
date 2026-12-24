@@ -32,7 +32,7 @@ export interface Attempt {
   // Empty while there is no answer yet, or when Relaymark stopped before it came.
   durationMs: number | null;
   result: AttemptResult | null;
-  // Someone asked for it, or it follows from one that someone asked for.
+  // Someone asked for this one. Relaymark made every other by itself.
   isManual: boolean;
 }
 

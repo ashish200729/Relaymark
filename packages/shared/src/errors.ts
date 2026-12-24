@@ -11,6 +11,8 @@ export type ErrorCode =
   | "bad-signature"
   | "source-disabled"
   | "secret-missing"
+  | "nothing-to-send"
+  | "destination-disabled"
   | "server-error";
 
 // What the API answers whenever a request fails, whatever the reason. The code

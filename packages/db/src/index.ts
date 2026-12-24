@@ -13,6 +13,7 @@ export {
 } from "./connections.ts";
 export {
   finishAttempt,
+  queueReplay,
   requeueStranded,
   startAttempt,
   type AttemptAnswer,

@@ -62,7 +62,10 @@ export {
   type PlaygroundSent,
 } from "./playground.ts";
 export {
+  ATTENTION_PER_PAGE,
+  MAX_ATTENTION_ITEMS,
   MAX_REPLAY_IDS,
+  type AttentionGroup,
   type AttentionItem,
   type AttentionPage,
   type Replay,
