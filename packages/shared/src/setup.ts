@@ -1,3 +1,5 @@
+import type { Refusal } from "./events.ts";
+
 export const SOURCE_KINDS = ["stripe", "shopify", "github", "custom"] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 
@@ -10,7 +12,10 @@ export interface Source {
   address: string;
   // The signing secret itself never leaves the API.
   hasSecret: boolean;
+  // An event has arrived, so the address and the secret are right.
   isConnected: boolean;
+  // The last event we refused, until one is accepted.
+  lastRefusal: Refusal | null;
 }
 
 // Where events are delivered. Without an address of its own, it is our test app.
@@ -61,6 +66,10 @@ export function checkName(name: string): string | undefined {
 
 // A custom source has nothing to sign with, so its address is what is private.
 export const needsSecret = (kind: SourceKind) => kind !== "custom";
+
+// Nothing is left to do here before its events are accepted.
+export const isReady = ({ kind, name, hasSecret }: Pick<Source, "kind" | "name" | "hasSecret">) =>
+  needsSecret(kind) ? hasSecret : name !== null;
 
 export function checkSecret(kind: SourceKind, secret: string): string | undefined {
   if (!secret) return "Paste the signing secret.";

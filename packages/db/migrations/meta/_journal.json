@@ -36,6 +36,13 @@
       "when": 1798081676260,
       "tag": "0004_add_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798084977477,
+      "tag": "0005_add_events",
+      "breakpoints": true
     }
   ]
 }

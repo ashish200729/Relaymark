@@ -8,6 +8,9 @@ export type ErrorCode =
   | "leaked-password"
   | "too-many-tries"
   | "limit-reached"
+  | "bad-signature"
+  | "source-disabled"
+  | "secret-missing"
   | "server-error";
 
 // What the API answers whenever a request fails, whatever the reason. The code

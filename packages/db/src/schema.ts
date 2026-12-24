@@ -1,7 +1,9 @@
-import { DEFAULT_RETRY_HOURS, SOURCE_KINDS, TEST_APP_BEHAVIOURS, type TestResult } from "@relaymark/shared";
-import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { DEFAULT_RETRY_HOURS, SOURCE_KINDS, TEST_APP_BEHAVIOURS, type Refusal, type TestResult } from "@relaymark/shared";
+import { sql } from "drizzle-orm";
+import { boolean, check, customType, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
+const bytes = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 export const workerHeartbeats = pgTable("worker_heartbeats", {
   name: text("name").primaryKey(),
@@ -118,6 +120,8 @@ export const sources = pgTable(
     secret: text("secret"),
     // When its first event arrived.
     connectedAt: time("connected_at"),
+    // The last event that was refused, until one is accepted.
+    lastRefusal: jsonb("last_refusal").$type<Refusal>(),
     isEnabled: boolean("is_enabled").notNull().default(true),
     createdAt: time("created_at").notNull().defaultNow(),
   },
@@ -159,4 +163,77 @@ export const routes = pgTable(
       .references(() => apps.id, { onDelete: "cascade" }),
   },
   (table) => [primaryKey({ columns: [table.sourceId, table.appId] }), index("routes_app_id_idx").on(table.appId)],
+);
+
+// Every event we accepted, exactly as it arrived. It outlives its source, so it
+// keeps what the source was called.
+export const events = pgTable(
+  "events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    sourceId: uuid("source_id").references(() => sources.id, { onDelete: "set null" }),
+    sourceKind: text("source_kind", { enum: SOURCE_KINDS }).notNull(),
+    sourceName: text("source_name"),
+    // What the service calls it. The same one arriving twice is one event.
+    externalId: text("external_id"),
+    type: text("type").notNull(),
+    summary: text("summary"),
+    customer: text("customer"),
+    reference: text("reference"),
+    headers: jsonb("headers").$type<Record<string, string>>().notNull(),
+    // Bytes, not text or JSON: a signature only matches the original.
+    body: bytes("body").notNull(),
+    // In milliseconds, like the times the web app compares.
+    receivedAt: timestamp("received_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  },
+  (table) => [
+    // Events without an ID never clash, because Postgres sees each null as different.
+    uniqueIndex("events_source_external_idx").on(table.sourceId, table.externalId),
+    index("events_project_received_idx").on(table.projectId, table.receivedAt, table.id),
+    index("events_project_reference_idx").on(table.projectId, table.reference),
+  ],
+);
+
+export const DELIVERY_STATES = ["pending", "retrying", "delivered", "failed"] as const;
+
+// One event on its way to one app. Saved together with the event, so an event
+// can never be left without the deliveries it needs.
+export const deliveries = pgTable(
+  "deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    appId: uuid("app_id").references(() => apps.id, { onDelete: "set null" }),
+    appName: text("app_name").notNull(),
+    state: text("state", { enum: DELIVERY_STATES }).notNull().default("pending"),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("deliveries_event_app_idx").on(table.eventId, table.appId), index("deliveries_app_id_idx").on(table.appId)],
+);
+
+// Each time we tried to deliver, and what came back. The worker fills this in.
+export const deliveryAttempts = pgTable(
+  "delivery_attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    deliveryId: uuid("delivery_id")
+      .notNull()
+      .references(() => deliveries.id, { onDelete: "cascade" }),
+    number: integer("number").notNull(),
+    startedAt: time("started_at").notNull(),
+    durationMs: integer("duration_ms").notNull(),
+    // Either what the app answered, or why there was no answer.
+    responseStatus: integer("response_status"),
+    responseBody: text("response_body"),
+    error: text("error"),
+  },
+  (table) => [
+    uniqueIndex("delivery_attempts_delivery_number_idx").on(table.deliveryId, table.number),
+    check("delivery_attempts_outcome_check", sql`(${table.responseStatus} is null) <> (${table.error} is null)`),
+  ],
 );

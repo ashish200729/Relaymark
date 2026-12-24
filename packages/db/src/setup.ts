@@ -25,14 +25,15 @@ export async function saveProject(db: Database, ownerId: string, name: string): 
 }
 
 // Locks the project, so a double click or a second tab waits its turn instead of
-// adding everything twice. Returns undefined when there is no project yet.
+// adding everything twice. Events can still arrive while it is locked: they only
+// need the project to exist. Returns undefined when there is no project yet.
 export function changeProject<Result>(
   db: Database,
   ownerId: string,
   change: (tx: Transaction, project: Project) => Promise<Result>,
 ): Promise<Result | undefined> {
   return db.transaction(async (tx) => {
-    const [project] = await tx.select().from(projects).where(eq(projects.ownerId, ownerId)).for("update");
+    const [project] = await tx.select().from(projects).where(eq(projects.ownerId, ownerId)).for("no key update");
     return project && change(tx, project);
   });
 }
@@ -66,7 +67,7 @@ export async function updateSource(
   db: Database,
   ownerId: string,
   sourceId: string,
-  changes: Partial<Pick<typeof sources.$inferSelect, "name" | "secret" | "connectedAt" | "isEnabled">>,
+  changes: Partial<Pick<typeof sources.$inferSelect, "name" | "secret" | "connectedAt" | "lastRefusal" | "isEnabled">>,
 ): Promise<boolean> {
   const owned = db.select({ id: projects.id }).from(projects).where(eq(projects.ownerId, ownerId));
   const updated = await db

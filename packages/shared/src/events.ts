@@ -1,0 +1,105 @@
+import type { AttemptResult } from "./connections.ts";
+import type { SourceKind } from "./setup.ts";
+
+// The largest event we take. GitHub can send 25 MB for a huge push, but a few of
+// those at once could use up the memory, and that would lose more than one event.
+export const MAX_EVENT_BYTES = 10 * 1024 * 1024;
+
+// Why an event was refused although its address is right.
+export type RefusalReason = "bad-signature" | "malformed" | "too-big";
+
+export interface Refusal {
+  at: string;
+  reason: RefusalReason;
+}
+
+// What the service that sent an event is told.
+export interface Received {
+  id: string;
+  // It was saved before, so nothing is delivered twice.
+  duplicate: boolean;
+}
+
+// In order of urgency. "not-sent" has nowhere to go: its destination was
+// deleted, or there never was one.
+export const DELIVERY_STATUSES = ["needs-you", "retrying", "waiting", "delivered", "not-sent"] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
+export interface Attempt {
+  number: number;
+  startedAt: string;
+  durationMs: number;
+  result: AttemptResult;
+}
+
+// One event on its way to one destination.
+export interface Delivery {
+  id: string;
+  // Empty once the destination is deleted.
+  destinationId: string | null;
+  // What the destination was called, or still is.
+  app: string;
+  status: DeliveryStatus;
+}
+
+export interface SavedEvent {
+  id: string;
+  sourceId: string | null;
+  source: string;
+  kind: SourceKind;
+  type: string;
+  // What it means in plain words, such as who paid. Not every event says.
+  summary: string | null;
+  customer: string | null;
+  // What ties events together, such as an order number.
+  reference: string | null;
+  receivedAt: string;
+  deliveries: Delivery[];
+}
+
+export interface EventDetails extends Omit<SavedEvent, "deliveries"> {
+  // What the service calls it.
+  externalId: string | null;
+  headers: Record<string, string>;
+  payload: string;
+  payloadBytes: number;
+  deliveries: (Delivery & { attempts: Attempt[] })[];
+  // Others about the same thing, newest first.
+  related: SavedEvent[];
+}
+
+// "waiting" covers everything that is still on its way.
+export const EVENT_FILTERS = ["needs-you", "waiting", "delivered", "not-sent"] as const;
+export type EventFilter = (typeof EVENT_FILTERS)[number];
+
+export const EVENTS_PER_PAGE = 60;
+
+export interface EventPage {
+  events: SavedEvent[];
+  hasMore: boolean;
+  // How many there are in all, before the status is chosen.
+  counts: Record<EventFilter, number>;
+}
+
+export const OUTCOMES = ["first", "later", "trying", "needs-you", "not-sent"] as const;
+export type Outcome = (typeof OUTCOMES)[number];
+export type OutcomeCounts = Record<Outcome, number>;
+
+export const DAY_COLUMNS = 48;
+export const COLUMN_MS = 30 * 60_000;
+
+// The last 24 hours, counted.
+export interface Day {
+  // Where the last column ends, on the half hour.
+  endsAt: string;
+  // One for each half hour, oldest first.
+  columns: OutcomeCounts[];
+  sources: { id: string; events: number }[];
+  // The most urgent status, and how many have not arrived.
+  destinations: { id: string; status: DeliveryStatus; missing: number }[];
+}
+
+export interface Overview {
+  day: Day;
+  latest: SavedEvent[];
+}
