@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { request } from "node:http";
 import { after, before, test } from "node:test";
+import { setTimeout as wait } from "node:timers/promises";
 import { createDatabase, schema } from "@relaymark/db";
 import { createTestDatabase } from "@relaymark/db/testing";
 import { MAX_EVENT_BYTES, type Connections, type EventDetails, type EventPage, type SourceKind } from "@relaymark/shared";
@@ -336,4 +339,38 @@ test("credentials are never saved, and signatures are never shown", async () => 
   assert.ok(!shown.body.includes("v1="));
   assert.ok(!shown.body.includes(SECRET));
   assert.equal((await read(id)).headers["content-type"], "application/json");
+});
+
+test("only a few large events are read at the same time, and small ones pass them", async () => {
+  const { find } = await newShop();
+  const large = JSON.stringify({ type: "stock.counted", items: "x".repeat(2 * 1024 * 1024) });
+  const address = new URL(find("custom").address).pathname;
+  const origin = await app.listen({ host: "127.0.0.1", port: 0 });
+  const post = (body: string) => fetch(origin + address, { method: "POST", headers: { "content-type": "application/json" }, body });
+
+  // Three that stop halfway.
+  const stuck = Array.from({ length: 3 }, () => {
+    const sending = request(origin + address, { method: "POST", headers: { "content-type": "application/json", "content-length": large.length } });
+    sending.on("error", () => {});
+    sending.write(large.slice(0, 1_000));
+    return sending;
+  });
+  await Promise.all(stuck.map((sending) => once(sending, "socket")));
+  await wait(300);
+
+  let isRead = false;
+  const next = post(large).then((response) => {
+    isRead = true;
+    return response.status;
+  });
+  assert.equal((await post('{"type":"stock.changed"}')).status, 200);
+  await wait(300);
+  assert.equal(isRead, false);
+
+  // One of them leaves, and its place is free. The others give theirs back too.
+  stuck.pop()?.destroy();
+  assert.equal(await next, 200);
+  for (const sending of stuck) sending.destroy();
+  const statuses = await Promise.all(Array.from({ length: 10 }, async () => (await post(large)).status));
+  assert.deepEqual(new Set(statuses), new Set([200]));
 });

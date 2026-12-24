@@ -4,6 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { parse } from "../lib/parse.ts";
 import { RequestError } from "../lib/request-error.ts";
+import { createTurns } from "../lib/turns.ts";
 import type { ReceivingService } from "../services/receiving.ts";
 
 const params = z.object({ token: z.string() });
@@ -11,6 +12,11 @@ const params = z.object({ token: z.string() });
 // Only what someone can fix by looking at the source. One that is disabled or has
 // no secret says so already.
 const reasons: Record<number, RefusalReason> = { 400: "malformed", 401: "bad-signature", 413: "too-big" };
+
+// While it is read, an event takes a few times its size in memory. Many large ones
+// at once would stop a small host, so they wait for each other, still unread.
+const LARGE_BYTES = 1024 * 1024;
+const LARGE_AT_ONCE = 3;
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -22,6 +28,7 @@ declare module "fastify" {
 // address and a signature take the place of that.
 export function receivingRoutes(app: FastifyInstance, { receiving }: { receiving: ReceivingService }, done: () => void): void {
   app.decorateRequest("source", null);
+  const largeEvents = createTurns(LARGE_AT_ONCE);
 
   // Every kind of body arrives as the bytes that were sent, because that is what
   // was signed.
@@ -41,8 +48,14 @@ export function receivingRoutes(app: FastifyInstance, { receiving }: { receiving
     {
       bodyLimit: MAX_EVENT_BYTES,
       // Before the body is read, so a stranger cannot make us take in megabytes.
-      onRequest: async (request) => {
+      onRequest: async (request, reply) => {
         request.source = await receiving.findSource(parse(params, request.params).token).catch(refuseOrRetry);
+        // One that does not say how large it is may be large.
+        if (Number(request.headers["content-length"] ?? Infinity) < LARGE_BYTES) return;
+        await largeEvents.take();
+        // Also when whoever sent it left, which can be before its turn.
+        if (reply.raw.destroyed) largeEvents.giveBack();
+        else reply.raw.once("close", () => largeEvents.giveBack());
       },
     },
     async (request) => {
