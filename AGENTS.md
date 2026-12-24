@@ -27,7 +27,7 @@ Add a folder or package only when code needs it.
 
 ## Commands
 
-`pnpm dev` runs everything. Before saying work is done, run `pnpm lint`, `pnpm typecheck` and `pnpm test`. After a change to a page or to what it calls, also run `pnpm test:browser`.
+`pnpm dev` runs everything. `pnpm demo` makes an account with events in it, and `pnpm load-test` checks that nothing is lost; both use the running product. Before saying work is done, run `pnpm lint`, `pnpm typecheck` and `pnpm test`. After a change to a page or to what it calls, also run `pnpm test:browser`.
 
 - The API and worker run as TypeScript directly in Node, with no build step. Imports need the `.ts` extension, and enums are not allowed.
 - After changing `packages/db/src/schema.ts`, run `pnpm db:generate --name <change>`. Never edit a migration that has been committed.
@@ -68,7 +68,7 @@ Add a folder or package only when code needs it.
 - Every change returns the whole setup, and `SetupProvider` keeps that answer apart from what is typed but not saved.
 - Signing secrets are encrypted before they are saved, and never sent to the browser.
 - Each setup page fits a laptop window without scrolling, with every source chosen. Check at 1280 by 720.
-- Checking a source uses a sample from `apps/api/src/demo/sample-check.ts` until receiving is built.
+- Setup saves a secret but never waits for a first event. `isReady()` means a source can take events, and `isConnected` means one has arrived.
 - Saving the app is the last step, and opens the dashboard. Moving between setup and the dashboard is always a full page load, because the router remembers old answers.
 
 ## Dashboard
@@ -77,7 +77,8 @@ Add a folder or package only when code needs it.
 - `lib/sidebar.ts` owns whether the sidebar is open and how wide it is. Both are set on `<html>` before the first paint, like the theme. Use the `closed:` variant for what changes when it is a strip of icons, and never move an icon.
 - What scrolls in the dashboard is a `ScrollArea`, not the page itself, so Page Down, Space and the arrows reach it.
 - The order of the sections and of the sources is kept in cookies, so the server draws them in that order.
-- Pages read everything from `useWorkspace()`. The project, sources and destinations are real. The events are samples from `components/dashboard/sample-events.ts`, which follow the real sources and destinations, and `workspace/simulation.ts` sends and resends them in the browser. The top bar says "Sample data" on every page that is not marked `isReal`. When receiving is built, only the workspace should have to change.
+- `useWorkspace()` holds the project, sources and destinations. Events come from the API with `useLive()`, which asks again every 5 seconds while the page can be seen, and keeps the last answer when a request fails.
+- Incidents and the playground are still samples (`useSamples()`), marked `isSample` so that the top bar says so. Never mix samples into a page with real events.
 - A page opens with one plain sentence (`Intro`) that says what matters. An event is named in human words first ("Maya paid $84.00"), and by its type second.
 - `RouteMark` draws an event's status: one line with a branch for each destination, and how a branch ends is how that delivery ended.
 - The event list keeps its filters and the opened event in the address, so a link shows someone else the same thing.
@@ -87,8 +88,19 @@ Add a folder or package only when code needs it.
 - A destination is a row in `apps`: a real address, or our test app when it has none. `routes` says which source goes to which destination.
 - Every change returns all sources and destinations. The workspace sends changes one at a time, so a late answer cannot undo a newer one.
 - A switch saves at once and goes back if saving fails (`useInstantSave`). A form keeps what was typed and says what went wrong (`useSubmit`).
-- Disabling keeps the settings, the address and the connections. When receiving is built, a disabled source must refuse events and a disabled destination must get none.
+- Disabling keeps the settings, the address and the connections. A disabled source refuses events, and a disabled destination gets none.
 - To send anything to a person's address, use `apps/api/src/services/send-event.ts`. It connects only to public addresses, whether it is given a name or a number, follows no redirect, stops after 10 seconds and reads only the start of the answer. The worker must use the same code.
+
+## Receiving events
+
+- `POST /in/:token` on the web app is passed to the API. `services/receiving.ts` finds the source, checks the signature on the untouched body, reads the event and saves it.
+- Answer 200 only after the transaction has committed. The event and one delivery for each enabled destination are saved in that one transaction (`packages/db/src/receiving.ts`).
+- The database stops duplicates, with a unique source and event ID. A repeat is answered 200 with `duplicate: true`.
+- Anything that only describes an event must never stop it from being saved. The describing code is wrapped for that reason.
+- `services/event-headers.ts` decides which headers are saved and which are shown. Headers with credentials are never saved, and signatures are never shown. The address of a source is a secret too, so the log hides it.
+- Events and deliveries keep the names they had, and stay when their source or destination is deleted.
+- A refusal that the owner can fix (wrong signature, unreadable, too big) is noted on the source, because the service that sent it often says nothing.
+- To send a made-up event, use `makeSampleRequest()` from `apps/api/src/demo/sample-request.ts`. It signs it as the real service would.
 
 ## Errors
 
