@@ -32,6 +32,13 @@ export function createReceivingService({ db, queue, secretBox, log }: ReceivingO
     }
   }
 
+  // A payload that was parsed can take 20 times the memory of its text, so it is
+  // gone again before the event is saved. Several at once would stop the API.
+  function read({ kind }: SourceRow, headers: IncomingHttpHeaders, body: Buffer) {
+    const { payload, ...event } = readEvent(kind, headers, body);
+    return { ...event, ...describe(kind, event.type, payload) };
+  }
+
   return {
     // Who an address belongs to, if it takes events right now.
     async findSource(token: string): Promise<SourceRow> {
@@ -51,10 +58,8 @@ export function createReceivingService({ db, queue, secretBox, log }: ReceivingO
           throw new RequestError("bad-signature", "The signature does not match, or is too old.");
         }
       }
-      const { payload, ...event } = readEvent(kind, headers, body);
       const { id: eventId, isDuplicate } = await saveEvent(db, queue, source, {
-        ...event,
-        ...describe(kind, event.type, payload),
+        ...read(source, headers, body),
         headers: getHeadersToSave(headers),
         body,
       });

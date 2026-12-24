@@ -3,8 +3,8 @@ import { z } from "zod";
 
 const envSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  // How many it may open at the same time.
-  DATABASE_CONNECTIONS: z.coerce.number().int().min(2).default(10),
+  // How many it may open at the same time, half of them for receiving events.
+  DATABASE_CONNECTIONS: z.coerce.number().int().min(4).default(10),
   // Signs session cookies. Changing it signs everyone out.
   AUTH_SECRET: z.string().min(32),
   // Where people open the web app. Only this site may sign people in or out.

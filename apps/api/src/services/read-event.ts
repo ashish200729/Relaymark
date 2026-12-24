@@ -12,6 +12,9 @@ export interface ReadEvent {
 
 const ID_MAX_LENGTH = 255;
 const TYPE_MAX_LENGTH = 200;
+// An empty list is two characters, and 50 times that once it is parsed. No service
+// sends this many lists and objects, but a few such events would use up the memory.
+const MAX_JSON_PARTS = 200_000;
 
 const malformed = (message: string) => new RequestError("invalid-request", message);
 
@@ -24,7 +27,17 @@ function readText(value: unknown, maxLength: number): string | undefined {
   return text && text.length <= maxLength && !/\p{Cc}/u.test(text) ? text : undefined;
 }
 
+function hasTooManyParts(text: string): boolean {
+  let parts = 0;
+  for (let index = 0; index < text.length && parts <= MAX_JSON_PARTS; index += 1) {
+    const character = text[index];
+    if (character === "[" || character === "{") parts += 1;
+  }
+  return parts > MAX_JSON_PARTS;
+}
+
 function parseJson(text: string): unknown {
+  if (hasTooManyParts(text)) throw malformed("The JSON has too many parts.");
   try {
     return JSON.parse(text);
   } catch {
@@ -41,7 +54,7 @@ function readPayload(kind: SourceKind, headers: IncomingHttpHeaders, body: Buffe
   }
   if (kind !== "custom" || /[/+]json\b/.test(contentType)) return parseJson(text);
   try {
-    return JSON.parse(text);
+    return parseJson(text);
   } catch {
     return undefined;
   }

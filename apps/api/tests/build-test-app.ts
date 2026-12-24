@@ -8,9 +8,10 @@ export const BREACHED_PASSWORD = "correct horse battery staple";
 
 const refuseToSend: SendEvent = () => Promise.reject(new Error("This test did not expect to send anything"));
 
-export const buildTestApp = (db: Database, webUrl = WEB_URL, sendEvent = refuseToSend) =>
+export const buildTestApp = (db: Database, webUrl = WEB_URL, sendEvent = refuseToSend, receivingDb = db) =>
   buildApp({
     db,
+    receivingDb,
     secret: "only-the-tests-use-this-auth-secret",
     webUrl,
     webSecret: WEB_SECRET,

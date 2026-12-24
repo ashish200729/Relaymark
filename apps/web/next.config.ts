@@ -6,10 +6,27 @@ import type { NextConfig } from "next";
 const settings = new URL("../../.env.local", import.meta.url);
 if (existsSync(settings)) process.loadEnvFile(settings);
 
-const securityHeaders = {
+const contentSecurityPolicy = [
+  // Everything a page needs comes from this site, so nothing that slips into one can
+  // load a script from elsewhere, or send what it finds there.
+  "default-src 'self'",
+  "img-src 'self' data:",
+  // Next.js writes scripts into pages that are made in advance, where a nonce for
+  // each visit is not possible. In development it also needs eval.
+  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline'",
+  "object-src 'none'",
   // Nobody can put our pages inside theirs and trick someone into clicking.
-  "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+];
+
+const securityHeaders = {
+  "Content-Security-Policy": contentSecurityPolicy.join("; "),
   "Referrer-Policy": "strict-origin-when-cross-origin",
+  // Browsers come back over https only. They ignore this on localhost.
+  "Strict-Transport-Security": "max-age=63072000",
   "X-Content-Type-Options": "nosniff",
 };
 

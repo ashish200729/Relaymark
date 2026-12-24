@@ -236,6 +236,15 @@ test("a service is told to try again when the database is away", async () => {
   await away.close();
 });
 
+test("pages that use up their connections do not keep events waiting", async () => {
+  const { find } = await newShop();
+  const busy = createDatabase({ url: "postgres://nobody:nothing@127.0.0.1:1/none", onConnectionError: () => {} });
+  const api = buildTestApp(busy.db, undefined, undefined, database.db);
+  await assertAccepted(sendEventTo(api, find("stripe").address, makeSampleRequest(makePaymentEvent(), SECRET)));
+  await api.close();
+  await busy.close();
+});
+
 test("100 events in a burst are all saved, with no worker running", async () => {
   const { person, find, pay } = await newShop();
   const status = await app.inject({ url: "/status" });
@@ -295,6 +304,8 @@ test("a request that makes no sense is refused", async () => {
   assert.equal((await readSource("custom"))?.lastRefusal?.reason, "malformed");
   await assertRefused(toCustom(Buffer.alloc(MAX_EVENT_BYTES + 1, " ")), 413);
   assert.equal((await readSource("custom"))?.lastRefusal?.reason, "too-big");
+  // Small to send, and hundreds of megabytes once it is parsed.
+  await assertRefused(toCustom(`[${"[],".repeat(300_000)}0]`), 400);
   // Signed, but not something Stripe would send.
   await assertRefused(sendEventTo(app, find("stripe").address, makeSampleRequest({ kind: "stripe", type: "", body: { hello: 1 } }, SECRET)), 400);
   assert.deepEqual(await list(), []);
@@ -367,10 +378,19 @@ test("only a few large events are read at the same time, and small ones pass the
   await wait(300);
   assert.equal(isRead, false);
 
+  // The line has an end. Whoever is past it is told at once, and small ones still pass.
+  const crowd = Array.from({ length: 35 }, () => post(large));
+  const turnedAway = await Promise.race(crowd);
+  assert.equal(turnedAway.status, 503);
+  assert.equal(turnedAway.headers.get("retry-after"), "10");
+  assert.equal((await post('{"type":"stock.changed"}')).status, 200);
+
   // One of them leaves, and its place is free. The others give theirs back too.
   stuck.pop()?.destroy();
   assert.equal(await next, 200);
   for (const sending of stuck) sending.destroy();
+  const answers = (await Promise.all(crowd)).map(({ status }) => status);
+  assert.equal(answers.filter((status) => status === 200).length, 29);
   const statuses = await Promise.all(Array.from({ length: 10 }, async () => (await post(large)).status));
   assert.deepEqual(new Set(statuses), new Set([200]));
 });

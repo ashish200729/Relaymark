@@ -71,6 +71,13 @@ test("no answer in time is a result, whether it never starts or never ends", asy
   }
 });
 
+test("an app that switches to another protocol is a result", { timeout: 5_000 }, async (context) => {
+  const url = await startServer(context, ({ socket }) => {
+    socket.write("HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: websocket\r\n\r\n");
+  });
+  assert.deepEqual((await send(url, event)).result, { kind: "response", status: 101, body: "" });
+});
+
 test("a server that is down is a result", async () => {
   const { result } = await send("http://127.0.0.1:1/", event);
   assert.deepEqual(result, { kind: "no-response", reason: "It refused the connection" });

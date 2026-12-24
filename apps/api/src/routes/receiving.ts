@@ -14,9 +14,11 @@ const params = z.object({ token: z.string() });
 const reasons: Record<number, RefusalReason> = { 400: "malformed", 401: "bad-signature", 413: "too-big" };
 
 // While it is read, an event takes a few times its size in memory. Many large ones
-// at once would stop a small host, so they wait for each other, still unread.
-const LARGE_BYTES = 1024 * 1024;
+// at once would stop a small host, so they wait for each other, still unread. When
+// the line is long, the next ones are asked to come again.
+const LARGE_BYTES = 256 * 1024;
 const LARGE_AT_ONCE = 3;
+const LARGE_WAITING = 30;
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -50,8 +52,13 @@ export function receivingRoutes(app: FastifyInstance, { receiving }: { receiving
       // Before the body is read, so a stranger cannot make us take in megabytes.
       onRequest: async (request, reply) => {
         request.source = await receiving.findSource(parse(params, request.params).token).catch(refuseOrRetry);
-        // One that does not say how large it is may be large.
-        if (Number(request.headers["content-length"] ?? Infinity) < LARGE_BYTES) return;
+        // One that does not say how large it is may be large. One that is too large
+        // is refused without being read.
+        const bytes = Number(request.headers["content-length"] ?? MAX_EVENT_BYTES);
+        if (bytes < LARGE_BYTES || bytes > MAX_EVENT_BYTES) return;
+        if (largeEvents.waiting() >= LARGE_WAITING) {
+          throw new RequestError("server-error", "Too many large events at once. Send it again.", { statusCode: 503, retryAfterSeconds: 10 });
+        }
         await largeEvents.take();
         // Also when whoever sent it left, which can be before its turn.
         if (reply.raw.destroyed) largeEvents.giveBack();
