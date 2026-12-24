@@ -17,6 +17,10 @@ export function createDatabase({ url, onConnectionError }: DatabaseOptions) {
     query_timeout: 10_000,
   });
   pool.on("error", onConnectionError);
+  // The pool listens only to connections that nobody uses. One that drops in the
+  // middle of a transaction would crash the process, although the next query on it
+  // fails with the same error and that is handled.
+  pool.on("connect", (client) => client.on("error", () => {}));
 
   return {
     db: drizzle(pool, { schema }),
