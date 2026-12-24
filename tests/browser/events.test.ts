@@ -44,12 +44,13 @@ test("an event arrives, is saved once, and can be read in full", async ({ page, 
     expect((await person.request<EventPage>("GET", "events")).events).toHaveLength(1);
   });
 
-  await test.step("it waits for each destination, with no tries yet", async () => {
+  await test.step("it shows how each destination did", async () => {
     await page.getByRole("link", { name: "Maya Okafor paid $84.00" }).click();
     const places = page.getByRole("region", { name: "Where it goes" }).getByRole("listitem");
-    await expect(places).toHaveCount(2);
-    for (const place of await places.all()) await expect(place).toContainText("Waiting");
-    await expect(page.getByText("No tries yet")).toBeVisible();
+    // This address does not exist, and our test app works.
+    await expect(places.filter({ hasText: "Shop app" })).toContainText("There is no server with this name", { timeout: 10_000 });
+    await expect(places.filter({ hasText: "Shop app" })).toContainText("Retrying");
+    await expect(places.filter({ hasText: "Test app" })).toContainText("1 try, answered in");
   });
 
   await test.step("its data and headers are shown, without the signature", async () => {
@@ -86,7 +87,47 @@ test("events can be searched and filtered, and a link keeps the filters", async 
   await expect(rows).toContainText("stock.changed");
 
   await page.goto("/dashboard");
-  await expect(headline(page)).toHaveText("3 events saved. Waiting to be sent.");
+  await expect(headline(page)).toHaveText("3 events are on the way. Nothing needs you yet.");
+  await expect(page.getByText("Shop app did not accept everything.")).toBeVisible();
+});
+
+test("an app that is down gets its events by itself once it is back", async ({ page, person, request }) => {
+  await person.finishSetup(["custom"]);
+  const custom = (await person.readSource("custom"))!;
+  await person.request("DELETE", `destinations/${(await person.readDestination("Shop app"))!.id}`);
+  const appId = await person.addTestApp([custom.id], "offline");
+  const { answer } = await send(request, custom, { kind: "custom", type: "stock.changed", body: { type: "stock.changed", sku: "MUG-1" } });
+
+  await page.goto(`/dashboard/events?event=${answer.id}`);
+  const place = page.getByRole("region", { name: "Where it goes" }).getByRole("listitem").first();
+  await expect(place).toContainText(/1 try, next at .+ Keeps trying until/);
+  await expect(place).toContainText("Try 2 is planned");
+  await expect(place).toContainText("Couldn’t connect");
+
+  // Only the app changes. The page stays open, and nobody sends anything again.
+  await person.request("PATCH", `destinations/${appId}`, { behaviour: "works" });
+  await expect(place).toContainText("2 tries, answered in", { timeout: 25_000 });
+  await expect(place).toContainText("200 OK");
+  await expect(place).toContainText("Delivered");
+  await page.goto("/dashboard");
+  await expect(headline(page)).toHaveText("Everything arrived. Nothing needs you.");
+});
+
+test("a disabled destination keeps what was on its way, and says so", async ({ page, person, request }) => {
+  await person.finishSetup(["custom"]);
+  const custom = (await person.readSource("custom"))!;
+  await person.request("DELETE", `destinations/${(await person.readDestination("Shop app"))!.id}`);
+  const appId = await person.addTestApp([custom.id], "fails");
+  const { answer } = await send(request, custom, { kind: "custom", type: "stock.changed", body: { type: "stock.changed", sku: "MUG-1" } });
+  await page.goto(`/dashboard/events?event=${answer.id}`);
+  const place = page.getByRole("region", { name: "Where it goes" }).getByRole("listitem").first();
+  await expect(place).toContainText("500 Internal Server Error", { timeout: 10_000 });
+
+  await person.request("PATCH", `destinations/${appId}`, { isEnabled: false, behaviour: "works" });
+  await expect(place).toContainText("Paused, because this destination is disabled", { timeout: 10_000 });
+  await expect(place).not.toContainText("planned");
+  await person.request("PATCH", `destinations/${appId}`, { isEnabled: true });
+  await expect(place).toContainText("Delivered", { timeout: 30_000 });
 });
 
 test("a wrong secret is explained, and saving the right one fixes it", async ({ page, person, request }) => {
@@ -121,7 +162,8 @@ test("events outlive the source and destination they came through", async ({ pag
 
   await page.goto("/dashboard/events");
   await page.getByRole("link", { name: "Maya Okafor paid $84.00" }).click();
-  const place = page.getByRole("region", { name: "Where it goes" }).getByRole("listitem");
+  const place = page.getByRole("region", { name: "Where it goes" }).getByRole("listitem").first();
   await expect(place).toContainText("Shop app");
   await expect(place).toContainText("Not sent");
+  await expect(place).not.toContainText("planned");
 });

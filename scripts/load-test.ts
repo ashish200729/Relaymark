@@ -1,6 +1,6 @@
 // Sends 100 events in 10 seconds to a running copy of Relaymark, some of them
-// twice, then checks that every event it accepted can be read back. It opens a
-// shop of its own, so it touches nobody's data.
+// twice, then checks that every event it accepted can be read back and reaches its
+// destinations. It opens a shop of its own, so it touches nobody's data.
 //   pnpm load-test [events] [seconds] [address]
 import { setTimeout as wait } from "node:timers/promises";
 import { EVENTS_PER_PAGE, type EventPage } from "@relaymark/shared";
@@ -40,6 +40,16 @@ for (const [index, each] of requests.entries()) {
 await Promise.all(sending);
 const tookSeconds = (performance.now() - startedAt) / 1_000;
 
+// The worker is given a while to finish.
+const DELIVERED_WITHIN_MS = 60_000;
+const deliveringSince = performance.now();
+let counts: EventPage["counts"];
+do {
+  await wait(200);
+  ({ counts } = await shop.request<EventPage>("GET", "events?"));
+} while (counts.waiting > 0 && performance.now() - deliveringSince < DELIVERED_WITHIN_MS);
+const deliveredAfter = ((performance.now() - deliveringSince) / 1_000).toFixed(1);
+
 const saved = new Set<string>();
 for (let before = ""; ; ) {
   const page = await shop.request<EventPage>("GET", `events?${before && `before=${before}`}`);
@@ -57,7 +67,8 @@ console.log(`
   Accepted   ${accepted.size} events, ${duplicates} copies recognised
   Refused    ${refused}
   Saved      ${saved.size}
+  Delivered  ${counts.delivered}, the last one within ${deliveredAfter} s of the last answer
   Lost       ${lost}
   Answered   ${at(0.5)} ms for half of them, ${at(0.95)} ms for 95%, ${at(1)} ms at most
 `);
-if (lost > 0 || refused > 0 || saved.size !== events) process.exitCode = 1;
+if (lost > 0 || refused > 0 || saved.size !== events || counts.delivered !== events) process.exitCode = 1;

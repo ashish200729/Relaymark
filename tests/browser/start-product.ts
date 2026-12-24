@@ -77,11 +77,12 @@ export default async function startProduct(): Promise<() => Promise<void>> {
     const build = spawnSync("node", [next, "build"], { cwd: web, env, encoding: "utf8" });
     if (build.status !== 0) throw new Error(`The web app did not build.\n${build.stdout}${build.stderr}`);
 
-    const start = (cwd: string, args: string[], port: number) => {
-      const child = spawn("node", args, { cwd, env: { ...env, PORT: String(port) }, stdio: ["ignore", "ignore", "inherit"] });
+    const start = (cwd: string, args: string[], port?: number) => {
+      const child = spawn("node", args, { cwd, env: { ...env, ...(port && { PORT: String(port) }) }, stdio: ["ignore", "ignore", "inherit"] });
       running.push(child);
       return child;
     };
+    start(join(root, "apps", "worker"), ["src/index.ts"]);
     await Promise.all([
       waitFor(`http://127.0.0.1:${API_PORT}/health`, start(join(root, "apps", "api"), ["src/index.ts"], API_PORT)),
       waitFor(`${WEB_URL}/sign-in`, start(web, [next, "start"], WEB_PORT)),

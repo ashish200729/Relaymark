@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { test as base, expect, type Page } from "@playwright/test";
-import type { Connections, SourceKind } from "@relaymark/shared";
+import type { Connections, SourceKind, TestAppBehaviour } from "@relaymark/shared";
 import { WEB_URL } from "./start-product.ts";
 
 export { expect };
@@ -40,8 +40,9 @@ export class Person {
     await this.request("PUT", "setup/app", { name: "Shop app", url: "https://shop.example.com/webhooks" });
   }
 
-  async addTestApp(sourceIds: string[]): Promise<string> {
+  async addTestApp(sourceIds: string[], behaviour: TestAppBehaviour = "works"): Promise<string> {
     const { id } = await this.request<{ id: string }>("POST", "destinations", { name: "Test app", url: null, sourceIds });
+    await this.request("PATCH", `destinations/${id}`, { behaviour });
     return id;
   }
 }
