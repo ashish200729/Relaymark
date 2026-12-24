@@ -13,7 +13,7 @@ export {
 } from "./connections.ts";
 export {
   finishAttempt,
-  queueReplay,
+  queueBatch,
   requeueStranded,
   startAttempt,
   type AttemptAnswer,
@@ -36,7 +36,7 @@ export {
   recordHeartbeat,
   type WorkerStatus,
 } from "./heartbeat.ts";
-export { consumeJobs, createQueue, type Job, type Queue } from "./queue.ts";
+export { consumeJobs, createQueue, type Batch, type Job, type Queue } from "./queue.ts";
 export * from "./replays.ts";
 export * from "./incidents.ts";
 export * from "./notifications.ts";

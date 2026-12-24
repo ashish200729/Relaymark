@@ -1,0 +1,1 @@
+ALTER TABLE "incidents" ADD COLUMN "hurried_at" timestamp with time zone;

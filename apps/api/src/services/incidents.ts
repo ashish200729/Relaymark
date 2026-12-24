@@ -19,13 +19,15 @@ const describeIncident = ({ reasons: [reason], startedAt, lastFailedAt, accepted
 type FoundIncident = NonNullable<Awaited<ReturnType<typeof readIncident>>>;
 
 // Only what is stored, in the order in which it happened.
-function getSteps({ incident, firstEvent, givenUp, replays }: FoundIncident): IncidentStep[] {
-  const { status, startedAt, acceptedAt, resolvedAt } = incident;
+function getSteps({ incident, acceptedAgainAt, firstEvent, givenUp, replays }: FoundIncident): IncidentStep[] {
+  const { status, startedAt, resolvedAt } = incident;
   const steps: { at: Date; step: IncidentStep }[] = [];
   const add = (at: Date, step: IncidentStep) => steps.push({ at, step });
 
   // The last event to arrive says both that the app works and that this is over.
-  if (acceptedAt && acceptedAt.getTime() !== resolvedAt?.getTime()) add(acceptedAt, { kind: "accepted", at: acceptedAt.toISOString() });
+  if (acceptedAgainAt && acceptedAgainAt.getTime() !== resolvedAt?.getTime()) {
+    add(acceptedAgainAt, { kind: "accepted", at: acceptedAgainAt.toISOString() });
+  }
   if (givenUp?.from && givenUp.until) {
     const { from, until, deliveries } = givenUp;
     add(from, { kind: "gave-up", at: from.toISOString(), until: until.toISOString(), deliveries });

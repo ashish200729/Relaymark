@@ -57,6 +57,13 @@
       "when": 1798094395998,
       "tag": "0007_add_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798098825298,
+      "tag": "0008_hurry_after_outage",
+      "breakpoints": true
     }
   ]
 }

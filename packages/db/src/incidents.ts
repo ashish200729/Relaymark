@@ -255,6 +255,16 @@ async function readProgress(tx: Transaction, incidentId: string) {
   return rows.map(({ at, ...row }) => ({ ...row, at: new Date(at) }));
 }
 
+// When the app accepted events again. It may have failed since. That it worked for
+// a while still happened.
+async function readAcceptedAt(tx: Transaction, incidentId: string) {
+  const [row] = await tx
+    .select({ acceptedAt: incidents.acceptedAt, hurriedAt: incidents.hurriedAt })
+    .from(incidents)
+    .where(eq(incidents.id, incidentId));
+  return row?.acceptedAt ?? row?.hurriedAt ?? null;
+}
+
 // One incident with everything about it, or nothing when it is not theirs.
 export const readIncident = (db: Database, ownerId: string, incidentId: string) =>
   atOneMoment(db, async (tx) => {
@@ -262,6 +272,7 @@ export const readIncident = (db: Database, ownerId: string, incidentId: string) 
     if (!incident) return undefined;
     return {
       incident,
+      acceptedAgainAt: await readAcceptedAt(tx, incidentId),
       firstEvent: await readFirstEvent(tx, incidentId),
       givenUp: await readGivenUp(tx, incidentId),
       replays: await readReplays(tx, incidentId),

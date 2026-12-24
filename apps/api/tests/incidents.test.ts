@@ -157,6 +157,24 @@ test("an outage is told from the first failure until everything has arrived", as
   assert.deepEqual([after.needsYou, after.open, after.total], [0, 0, 1]);
 });
 
+test("that a destination worked again for a while is still told after it fails again", async () => {
+  const { sendMany, attempt, readOnly } = await newShop();
+  const [waiting = "", fine = "", last = ""] = await sendMany(3);
+  await attempt(waiting, down);
+  await database.db
+    .update(schema.deliveries)
+    .set({ nextAttemptAt: sql`now() + interval '2 hours'` })
+    .where(eq(schema.deliveries.eventId, waiting));
+  await attempt(fine, ok);
+  const [, accepted] = (await readOnly()).steps;
+  assert.equal(accepted?.kind, "accepted");
+
+  await attempt(last, down);
+  const incident = await readOnly();
+  assert.deepEqual([incident.status, incident.acceptedAt], ["active", null]);
+  assert.deepEqual(incident.steps.slice(1), [accepted]);
+});
+
 test("the recovery line starts at the first failure, never goes down, and ends at the numbers of the incident", async () => {
   const { sendMany, attempt, readOnly } = await newShop();
   const events = await sendMany(9);

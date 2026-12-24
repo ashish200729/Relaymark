@@ -67,7 +67,7 @@ export async function previewReplay(db: Database, ownerId: string, selection: De
 // Saves the replay, starts its deliveries from the beginning and queues it, all
 // or nothing. Returns nothing when there was nothing left to send.
 export async function startReplay(db: Database, queue: Queue, ownerId: string, selection: DeliverySelection): Promise<string | undefined> {
-  const addReplay = await queue.openReplays();
+  const addBatch = await queue.openBatches();
   return db.transaction(async (tx) => {
     // One at a time for each project. Two that want the same deliveries, but find
     // them in another order, would otherwise wait for each other forever.
@@ -83,7 +83,7 @@ export async function startReplay(db: Database, queue: Queue, ownerId: string, s
       return undefined;
     }
     await tx.update(replays).set({ total }).where(isThis);
-    await addReplay(tx, replay.id);
+    await addBatch(tx, { replayId: replay.id });
     return replay.id;
   });
 }

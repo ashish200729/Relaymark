@@ -1,7 +1,7 @@
 import type { AttemptResult } from "@relaymark/shared";
 import { and, eq, getTableColumns, inArray, sql, type SQL } from "drizzle-orm";
 import type { Database } from "./client.ts";
-import { isQueued, newJobId, type AddJobs, type Job, type Queue } from "./queue.ts";
+import { isQueued, newJobId, type AddJobs, type Batch, type Job, type Queue } from "./queue.ts";
 import { recordArrival, recordFailure } from "./outages.ts";
 import { getNextAttempt } from "./retries.ts";
 import { apps, deliveries, deliveryAttempts, events, OPEN_STATES, replays, sources } from "./schema.ts";
@@ -159,6 +159,25 @@ export async function startAttempt(db: Database, queue: Queue, job: Job): Promis
   });
 }
 
+// It happens while an arrival is saved, which must stay quick. Whatever is above
+// this waits as planned.
+const HURRIED_AT_ONCE = 20_000;
+
+// Everything in an incident that waits for its next try has it now. It stays the
+// same try, in the same time to keep trying. The jobs that were planned are no
+// longer theirs, and do nothing. One that is locked is left alone: another worker
+// is busy with it, and may be waiting for us.
+async function hurry(tx: Transaction, incidentId: string, now: Date): Promise<void> {
+  const isWaiting = and(eq(deliveries.incidentId, incidentId), eq(deliveries.state, "retrying"));
+  const waiting = tx
+    .select({ id: deliveries.id })
+    .from(deliveries)
+    .where(isWaiting)
+    .limit(HURRIED_AT_ONCE)
+    .for("update", { skipLocked: true });
+  await tx.update(deliveries).set({ jobId: null, nextAttemptAt: now }).where(inArray(deliveries.id, waiting));
+}
+
 export interface AttemptAnswer {
   durationMs: number;
   result: AttemptResult;
@@ -179,7 +198,7 @@ export async function finishAttempt(
   number: number,
   { durationMs, result, retryAfterSeconds }: AttemptAnswer,
 ): Promise<DeliveryOutcome | undefined> {
-  const addJobs = await queue.open();
+  const [addJobs, addBatch] = await Promise.all([queue.open(), queue.openBatches()]);
   return db.transaction(async (tx) => {
     const hasArrived = isAccepted(result);
     const isWaiting = inArray(deliveries.state, hasArrived ? ["delivering", "retrying", "failed"] : ["delivering"]);
@@ -195,7 +214,11 @@ export async function finishAttempt(
     if (!hasArrived) return planNext(tx, addJobs, locked, { retryAfterSeconds });
     const { delivery, app, now } = locked;
     await setDelivery(tx, delivery.id, { state: "delivered", jobId: null, nextAttemptAt: null, finishedAt: now });
-    if (app) await recordArrival(tx, delivery, app, now);
+    const recovered = app ? await recordArrival(tx, delivery, app, now) : [];
+    for (const incidentId of recovered) {
+      await hurry(tx, incidentId, now);
+      await addBatch(tx, { incidentId });
+    }
     return { state: "delivered" };
   });
 }
@@ -277,8 +300,10 @@ async function giveJobs(db: Database, queue: Queue, { which, isUrgent = false }:
 export const requeueStranded = (db: Database, queue: Queue): Promise<number> => giveJobs(db, queue);
 
 // Many at once go at the pace of retries, so an app that just came back is not
-// flooded. For one, someone is watching.
-export async function queueReplay(db: Database, queue: Queue, replayId: string): Promise<number> {
+// flooded. For one that was sent again, someone is watching.
+export async function queueBatch(db: Database, queue: Queue, batch: Batch): Promise<number> {
+  if ("incidentId" in batch) return giveJobs(db, queue, { which: eq(deliveries.incidentId, batch.incidentId) });
+  const { replayId } = batch;
   const [replay] = await db.select({ total: replays.total }).from(replays).where(eq(replays.id, replayId));
   return giveJobs(db, queue, { which: eq(deliveries.replayId, replayId), isUrgent: replay?.total === 1 });
 }

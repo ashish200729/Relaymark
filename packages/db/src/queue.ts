@@ -8,9 +8,9 @@ import type { Transaction } from "./setup.ts";
 // "make the next attempt for this delivery now". The deliveries table stays the
 // truth: a job that is lost can always be made again from it.
 const NAME = "deliver";
-// Each job here says "give every delivery of this replay its job". Hundreds of
-// them take a moment, and whoever asked should not have to wait for it.
-const REPLAYS = "replay";
+// Each job here says "give every delivery of this batch its job". Hundreds of
+// them take a moment, and nothing should have to wait for it.
+const BATCHES = "replay";
 
 // Longer than an attempt can take, so a job that runs out of time belonged to a
 // worker that stopped. pg-boss then hands it to another one.
@@ -49,17 +49,21 @@ export interface NewJob extends Job {
   isUrgent?: boolean;
 }
 
+// Deliveries that all go now: what someone sent again, or what waited in an
+// incident when its app came back.
+export type Batch = { replayId: string } | { incidentId: string };
+
 export const newJobId = () => randomUUID();
 
 // Adds jobs in the transaction that saves what they are about. Either both are
 // there, or neither.
 export type AddJobs = (tx: Transaction, jobs: NewJob[]) => Promise<void>;
-export type AddReplay = (tx: Transaction, replayId: string) => Promise<void>;
+export type AddBatch = (tx: Transaction, batch: Batch) => Promise<void>;
 
 export interface Queue {
   // Call these before the transaction: the first time, they read from the database.
   open: () => Promise<AddJobs>;
-  openReplays: () => Promise<AddReplay>;
+  openBatches: () => Promise<AddBatch>;
   close: () => Promise<void>;
 }
 
@@ -77,7 +81,7 @@ export async function migrateQueue(db: Database): Promise<void> {
   boss.on("error", () => {});
   await boss.start();
   try {
-    for (const name of [NAME, REPLAYS]) {
+    for (const name of [NAME, BATCHES]) {
       await boss.createQueue(name, queueOptions);
       await boss.updateQueue(name, queueOptions);
     }
@@ -128,10 +132,10 @@ export function createQueue(db: Database, onError: OnError): Queue {
       };
     },
 
-    async openReplays() {
+    async openBatches() {
       const boss = await getBoss();
-      return async (tx, replayId) => {
-        await boss.insert(REPLAYS, [{ data: { replayId } }], { db: fromDrizzle(tx, sql) });
+      return async (tx, batch) => {
+        await boss.insert(BATCHES, [{ data: batch }], { db: fromDrizzle(tx, sql) });
       };
     },
 
@@ -150,8 +154,8 @@ export interface ConsumerOptions {
   concurrency: number;
   onError: OnError;
   handle: (job: Job) => Promise<void>;
-  // Gives the deliveries of a replay their jobs.
-  startReplay: (replayId: string) => Promise<void>;
+  // Gives the deliveries of a batch their jobs.
+  startBatch: (batch: Batch) => Promise<void>;
   // Takes no new jobs once this aborts, and gives the current ones this long to finish.
   signal: AbortSignal;
   stopTimeoutMs: number;
@@ -165,7 +169,7 @@ const POLL_SECONDS = 10;
 // Hands jobs to the worker until the signal aborts. Waits for the database when
 // it is not there yet, or not migrated yet.
 export async function consumeJobs(options: ConsumerOptions): Promise<void> {
-  const { url, connections, concurrency, onError, handle, startReplay, signal, stopTimeoutMs } = options;
+  const { url, connections, concurrency, onError, handle, startBatch, signal, stopTimeoutMs } = options;
   const connection = {
     connectionString: url,
     application_name: "relaymark worker",
@@ -201,8 +205,8 @@ export async function consumeJobs(options: ConsumerOptions): Promise<void> {
     // While there is more to do, the next job starts as soon as one is done.
     burstWhenBatchFull: true,
   };
-  await boss.work<{ replayId: string }>(REPLAYS, polling, async ([job]) => {
-    if (job) await startReplay(job.data.replayId);
+  await boss.work<Batch>(BATCHES, polling, async ([job]) => {
+    if (job) await startBatch(job.data);
   });
   await boss.work<Pick<Job, "deliveryId">>(
     NAME,

@@ -222,6 +222,9 @@ export const incidents = pgTable(
     lastFailedAt: time("last_failed_at").notNull(),
     // The first time the app accepted anything after the last failure.
     acceptedAt: time("accepted_at"),
+    // When everything that waited in it was tried at once, because the app accepted
+    // something again. That happens once, and it stays when the app fails after all.
+    hurriedAt: time("hurried_at"),
     // When the last delivery that failed in it had arrived.
     resolvedAt: time("resolved_at"),
   },
