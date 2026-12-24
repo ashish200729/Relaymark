@@ -14,9 +14,10 @@ apps/api/          receives events and serves the web app
   src/routes/      HTTP endpoints, kept thin
   src/services/    the logic behind them
   src/plugins/     server setup shared by routes, such as error handling
-  src/demo/        sample events and the test receiver (succeed, fail, slow)
+  src/demo/        sample events
 apps/worker/       delivers events to each app and retries failures
-packages/db/       schema, migrations and every query; also the delivery queue (no Redis)
+packages/db/       schema, migrations and every query; also the delivery queue (pg-boss, no Redis)
+packages/sending/  what the API and the worker both need to send something to an app
 packages/shared/   types and validation used by more than one app
 tests/browser/     the whole product, used through real browsers
 scripts/           seed data, load test, session export
@@ -89,18 +90,30 @@ Add a folder or package only when code needs it.
 - Every change returns all sources and destinations. The workspace sends changes one at a time, so a late answer cannot undo a newer one.
 - A switch saves at once and goes back if saving fails (`useInstantSave`). A form keeps what was typed and says what went wrong (`useSubmit`).
 - Disabling keeps the settings, the address and the connections. A disabled source refuses events, and a disabled destination gets none.
-- To send anything to a person's address, use `apps/api/src/services/send-event.ts`. It connects only to public addresses, whether it is given a name or a number, follows no redirect, stops after 10 seconds and reads only the start of the answer. The worker must use the same code.
+- To send anything to a person's address, use `sendEvent` from `packages/sending`. It connects only to public addresses, whether it is given a name or a number, follows no redirect, stops after 10 seconds and reads only the start of the answer.
 
 ## Receiving events
 
 - `POST /in/:token` on the web app is passed to the API. `services/receiving.ts` finds the source, checks the signature on the untouched body, reads the event and saves it.
-- Answer 200 only after the transaction has committed. The event and one delivery for each enabled destination are saved in that one transaction (`packages/db/src/receiving.ts`).
+- Answer 200 only after the transaction has committed. The event, one delivery for each enabled destination and the job for each delivery are saved in that one transaction (`packages/db/src/receiving.ts`).
 - The database stops duplicates, with a unique source and event ID. A repeat is answered 200 with `duplicate: true`.
 - Anything that only describes an event must never stop it from being saved. The describing code is wrapped for that reason.
 - `services/event-headers.ts` decides which headers are saved and which are shown. Headers with credentials are never saved, and signatures are never shown. The address of a source is a secret too, so the log hides it.
 - Events and deliveries keep the names they had, and stay when their source or destination is deleted.
 - A refusal that the owner can fix (wrong signature, unreadable, too big) is noted on the source, because the service that sent it often says nothing.
 - To send a made-up event, use `makeSampleRequest()` from `apps/api/src/demo/sample-request.ts`. It signs it as the real service would.
+
+## Delivering events
+
+- The `deliveries` table is the truth, and a job in the queue (`packages/db/src/queue.ts`) only says "make the next attempt now". pg-boss never decides about retries: `packages/db/src/retries.ts` does.
+- `deliveries.job_id` names the one job that may make the next attempt. Every change of a delivery happens in `packages/db/src/deliveries.ts`, with the row locked and the job checked, so a job that runs twice or too late sends nothing.
+- A step and the job for the next step are saved in one transaction. Call `queue.open()` before the transaction starts, not inside it.
+- An attempt is saved before the request and finished after it. One that was never finished belonged to a worker that stopped: it counts as a failure and is tried again.
+- We promise "at least once", never "exactly once". The ids in the headers stay the same for every attempt.
+- `requeueStranded()` runs every 15 seconds and gives a job to every open delivery without one. A disabled destination holds its deliveries by giving up their jobs.
+- The worker is `runWorker()`, so tests run it with their own database. A test that changes delivery should end by reading what the app really received.
+- pg-boss is installed and updated by `pnpm db:migrate`. The API and the worker refuse to use an older version of its tables.
+- In the interface, "pending" is called Waiting, "delivering" is Sending and "failed" is Needs you.
 
 ## Errors
 

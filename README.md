@@ -22,11 +22,11 @@ Ctrl+C stops the apps. Postgres keeps running; stop it with `docker compose stop
 | --- | --- |
 | `pnpm test` | Runs the tests. Needs Postgres, which `pnpm dev` starts |
 | `pnpm test:browser` | Uses the product in Chrome, Firefox and Safari's engine. Needs Postgres, and `pnpm exec playwright install` once |
-| `pnpm demo` | Makes a new account with four sources and 40 signed sample events. Relaymark must be running |
-| `pnpm load-test` | Sends 100 events in 10 seconds, some of them twice, and checks that each one was saved. Relaymark must be running |
+| `pnpm demo` | Makes a new account with four sources and 40 signed sample events. One of its two apps is offline, so you can watch it recover. Relaymark must be running |
+| `pnpm load-test` | Sends 100 events in 10 seconds, some of them twice, and checks that each one was saved and delivered. Relaymark must be running |
 | `pnpm lint`, `pnpm typecheck` | Check the code |
 | `pnpm db:generate --name <change>` | Writes a migration after you edit `packages/db/src/schema.ts` |
-| `pnpm db:migrate` | Applies migrations |
+| `pnpm db:migrate` | Applies migrations, and creates or updates the queue |
 
 In production, build the API and worker from the project root with `docker build -f apps/api/Dockerfile .` and `docker build -f apps/worker/Dockerfile .`. Apply migrations before starting a new version.
 
@@ -51,6 +51,20 @@ Stripe, Shopify and GitHub cannot reach `localhost`. Until Relaymark is hosted, 
 | 404 | No source has this address |
 | 500, 503 | Not saved. Send it again |
 
+## Receiving events from Relaymark
+
+Relaymark sends each event to your app with `POST`: the same bytes and headers the service sent, so you can check its signature as usual. Stripe's signature is made again for each try, because it is only good for 5 minutes. It adds:
+
+| Header | Meaning |
+| --- | --- |
+| `Relaymark-Event-Id` | The event. The same for every try and every destination |
+| `Relaymark-Delivery-Id` | This event on its way to this destination. The same for every try |
+| `Relaymark-Attempt` | Which try this is, from 1 |
+
+Answer with any 2xx within 10 seconds to accept it. Anything else, a redirect too, is tried again after 10 seconds, 30 seconds, 1 minute, 5 minutes, 15 minutes, 30 minutes, 1 hour, and then every 2 hours. From the fifth wait on, each is up to 20% shorter or longer. A longer `Retry-After` is respected, up to 2 hours. This goes on for as long as the destination is set to: 1 hour, 1 day or 3 days from the first try. After that the event needs you.
+
+**An event can arrive more than once, and not always in order.** That happens when your app accepted it but the answer got lost. Remember each `Relaymark-Delivery-Id` you handled, and ignore one you have seen.
+
 ## Environment variables
 
 | Name | Used by | Default |
@@ -60,7 +74,7 @@ Stripe, Shopify and GitHub cannot reach `localhost`. Until Relaymark is hosted, 
 | `API_URL` | web | none, required. Where the web app reaches the API |
 | `AUTH_SECRET` | API | none, required. Signs session cookies; changing it signs everyone out |
 | `WEB_SECRET` | API, web | none, required. The same value in both, so the API trusts what the web app says about visitors |
-| `SECRETS_KEY` | API | none, required. Encrypts the signing secrets people save; changing it makes the saved ones unreadable |
+| `SECRETS_KEY` | API, worker | none, required. The same value in both. Encrypts the signing secrets people save; changing it makes the saved ones unreadable |
 | `HOST` | API | `0.0.0.0` |
 | `PORT` | API | `4000` |
 | `LOG_LEVEL` | API, worker | `info` |
@@ -69,11 +83,11 @@ Make a secret with `openssl rand -base64 32`.
 
 ## Known problems
 
-- Relaymark receives and saves events, but does not deliver them yet. Each one waits for its destinations.
+- An event that needs you cannot be sent again by hand yet.
 - Incidents and the playground show samples, and say so. Nothing on them is sent.
 - An event is lost if Relaymark is down for longer than its sender keeps trying. Stripe and Shopify try again by themselves; GitHub does not, and has a "Redeliver" button.
 - A custom source has no signature, so anyone who knows its address can send it events. It recognises a repeated event only by a `webhook-id` or `idempotency-key` header.
 - Events are kept forever. There is no clean-up yet.
-- How long to keep trying a destination is saved, but not used until events are delivered. "Send test" does send one real event to the destination.
+- An app cannot check that an event from a custom source came from Relaymark. Destinations have no signing secret of their own yet.
 - Relaymark cannot send email yet, so nobody can reset a forgotten password, and sign-up does not check that an email is real.
 - For the same reason, the sign-up page says when an email already has an account.
