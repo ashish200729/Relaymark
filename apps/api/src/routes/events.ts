@@ -1,7 +1,7 @@
 import { EVENT_FILTERS } from "@relaymark/shared";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { parse } from "../lib/parse.ts";
+import { moment, parse, searchText } from "../lib/parse.ts";
 import { requireSignIn } from "../plugins/signed-in.ts";
 import type { Auth } from "../services/auth.ts";
 import type { EventsService } from "../services/events.ts";
@@ -11,12 +11,11 @@ const listQuery = z
     source: z.uuid(),
     destination: z.uuid(),
     status: z.enum(EVENT_FILTERS),
-    // Postgres cannot hold a null character.
-    q: z.string().trim().max(200).regex(/^[^\0]*$/),
+    q: searchText,
     before: z.uuid(),
     incident: z.uuid(),
-    from: z.iso.datetime({ offset: true }).transform((at) => new Date(at)),
-    to: z.iso.datetime({ offset: true }).transform((at) => new Date(at)),
+    from: moment,
+    to: moment,
     simulated: z.literal("1").transform(() => true),
   })
   .partial();

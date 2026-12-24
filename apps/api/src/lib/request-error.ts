@@ -11,6 +11,8 @@ const statusCodes: Record<ErrorCode, number> = {
   "not-found": 404,
   "email-taken": 409,
   "limit-reached": 409,
+  "nothing-to-send": 409,
+  "destination-disabled": 409,
   "leaked-password": 422,
   "too-many-tries": 429,
   "server-error": 500,

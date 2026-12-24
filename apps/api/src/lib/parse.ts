@@ -11,6 +11,10 @@ export const text = (check: (value: string) => string | undefined) =>
       if (message) context.addIssue({ code: "custom", message });
     });
 
+// What someone looks for. Postgres cannot hold a null character.
+export const searchText = z.string().trim().max(200).regex(/^[^\0]*$/);
+export const moment = z.iso.datetime({ offset: true }).transform((at) => new Date(at));
+
 export function parse<Schema extends z.ZodType>(schema: Schema, value: unknown): z.output<Schema> {
   const result = schema.safeParse(value);
   if (!result.success) throw new RequestError("invalid-request", z.prettifyError(result.error));

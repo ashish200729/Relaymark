@@ -28,7 +28,7 @@ import { getHeadersToShow } from "./event-headers.ts";
 const MAX_SHOWN_BYTES = 512 * 1024;
 const LATEST = 6;
 
-const kindNames = { stripe: "Stripe", shopify: "Shopify", github: "GitHub", custom: "Custom" };
+export const kindNames = { stripe: "Stripe", shopify: "Shopify", github: "GitHub", custom: "Custom" };
 
 const describeEvent = ({ sourceName, receivedAt, deliveries, ...event }: EventRow): SavedEvent => ({
   ...event,
@@ -37,19 +37,23 @@ const describeEvent = ({ sourceName, receivedAt, deliveries, ...event }: EventRo
   deliveries: deliveries.map(({ id, destinationId, app, status }) => ({ id, destinationId, app, status })),
 });
 
-function describeResult(status: number | null, body: string | null, error: string | null): AttemptResult | null {
+export function describeResult(status: number | null, body: string | null, error: string | null): AttemptResult | null {
   if (status !== null) return { kind: "response", status, body: body ?? "" };
   return error === null ? null : { kind: "no-response", reason: error };
 }
 
 type AttemptRow = NonNullable<Awaited<ReturnType<typeof readEvent>>>["deliveries"][number]["attempts"][number];
 
-const describeAttempt = ({ number, startedAt, durationMs, responseStatus, responseBody, error, replayId }: AttemptRow): Attempt => ({
+const describeAttempt = (
+  { number, startedAt, durationMs, responseStatus, responseBody, error, replayId }: AttemptRow,
+  previous: AttemptRow | undefined,
+): Attempt => ({
   number,
   startedAt: startedAt.toISOString(),
   durationMs,
   result: describeResult(responseStatus, responseBody, error),
-  isManual: replayId !== null,
+  // The ones after it are tried by Relaymark again.
+  isManual: replayId !== null && replayId !== previous?.replayId,
 });
 
 const noOutcomes = () => Object.fromEntries(OUTCOMES.map((outcome) => [outcome, 0])) as OutcomeCounts;
@@ -81,7 +85,7 @@ export function createEventsService({ db }: { db: Database }) {
           destinationId,
           app,
           status,
-          attempts: attempts.map(describeAttempt),
+          attempts: attempts.map((attempt, index) => describeAttempt(attempt, attempts[index - 1])),
           nextAttemptAt: nextAttemptAt?.toISOString() ?? null,
           triesUntil: triesUntil?.toISOString() ?? null,
         })),
