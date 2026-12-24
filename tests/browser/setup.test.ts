@@ -1,3 +1,4 @@
+import { isReady } from "@relaymark/shared";
 import { expect, newEmail, PASSWORD, test } from "./person.ts";
 
 test("someone signs up, sets up a project and lands on the dashboard", async ({ page, person }) => {
@@ -28,11 +29,11 @@ test("someone signs up, sets up a project and lands on the dashboard", async ({ 
 
     await page.getByRole("button", { name: "Generate" }).click();
     await expect(secret).toHaveValue(/^[0-9a-f]{64}$/);
-    await page.getByRole("button", { name: "Save and check" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
 
     await page.getByRole("textbox", { name: "Name" }).fill("Till");
     await page.keyboard.press("Enter");
-    await expect.poll(async () => (await person.readConnections()).sources.every((source) => source.isConnected)).toBe(true);
+    await expect.poll(async () => (await person.readConnections()).sources.every(isReady)).toBe(true);
     await page.getByRole("button", { name: "Continue" }).click();
     await page.waitForURL("**/setup/app");
   });
