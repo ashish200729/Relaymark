@@ -20,6 +20,8 @@ const STOP_TIMEOUT_MS = 15_000;
 
 export interface WorkerOptions {
   databaseUrl: string;
+  // How many connections to the database it may open in all.
+  connections?: number;
   secretsKey: string;
   sendEvent: SendEvent;
   sendToTestApp: SendToTestApp;
@@ -29,9 +31,11 @@ export interface WorkerOptions {
 
 // Delivers events until the signal aborts. Then it lets the current requests
 // finish. A database that is down only makes it wait.
-export async function runWorker({ databaseUrl, secretsKey, sendEvent, sendToTestApp, log, signal }: WorkerOptions): Promise<void> {
+export async function runWorker({ databaseUrl, connections = 10, secretsKey, sendEvent, sendToTestApp, log, signal }: WorkerOptions): Promise<void> {
+  const ofQueue = Math.ceil(connections * 0.4);
   const database = createDatabase({
     url: databaseUrl,
+    connections: connections - ofQueue,
     onConnectionError: (error) => log.error(error, "database connection dropped"),
   });
   const { db } = database;
@@ -49,6 +53,7 @@ export async function runWorker({ databaseUrl, secretsKey, sendEvent, sendToTest
     }),
     consumeJobs({
       url: databaseUrl,
+      connections: ofQueue,
       concurrency: CONCURRENCY,
       onError: report("queue"),
       // The queue hands a job that throws to a worker again, but does not say why.

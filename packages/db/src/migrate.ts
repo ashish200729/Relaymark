@@ -12,7 +12,7 @@ if (import.meta.main) {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set");
 
-  const database = createDatabase({ url, onConnectionError: console.error });
+  const database = createDatabase({ url, onConnectionError: console.error, isPatient: true });
   try {
     await runMigrations(database.db);
     console.log("Database is up to date.");

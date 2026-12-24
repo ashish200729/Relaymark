@@ -25,6 +25,7 @@ process.once("uncaughtException", (error) => {
 log.info("worker started");
 await runWorker({
   databaseUrl: env.DATABASE_URL,
+  connections: env.DATABASE_CONNECTIONS,
   secretsKey: env.SECRETS_KEY,
   sendEvent: createSendEvent(),
   sendToTestApp: createSendToTestApp(() => env.API_URL),

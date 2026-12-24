@@ -7,6 +7,7 @@ import { isBreachedPassword } from "./services/breached-passwords.ts";
 const env = loadEnv();
 const database = createDatabase({
   url: env.DATABASE_URL,
+  connections: env.DATABASE_CONNECTIONS,
   onConnectionError: (error) => app.log.error(error, "database connection dropped"),
 });
 const app = buildApp({

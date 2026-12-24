@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { fromDrizzle, PgBoss, type JobInsert } from "pg-boss";
-import type { Database } from "./client.ts";
+import { SILENT_AFTER_MS, type Database } from "./client.ts";
 import type { Transaction } from "./setup.ts";
 
 // The queue of deliveries, kept in the same Postgres by pg-boss. Each job says
@@ -144,6 +144,8 @@ export function createQueue(db: Database, onError: OnError): Queue {
 
 export interface ConsumerOptions {
   url: string;
+  // One of them only listens for new jobs.
+  connections: number;
   // How many attempts this worker makes at the same time.
   concurrency: number;
   onError: OnError;
@@ -157,21 +159,25 @@ export interface ConsumerOptions {
 
 // How often the queue is checked for jobs of a worker that stopped.
 const SUPERVISE_SECONDS = 10;
-// Enough for the moment before and after each request.
-const CONNECTIONS = 5;
 // The worker is told about new jobs. This is for a message that got lost.
 const POLL_SECONDS = 10;
 
 // Hands jobs to the worker until the signal aborts. Waits for the database when
 // it is not there yet, or not migrated yet.
 export async function consumeJobs(options: ConsumerOptions): Promise<void> {
-  const { url, concurrency, onError, handle, startReplay, signal, stopTimeoutMs } = options;
-  const boss = new PgBoss({
+  const { url, connections, concurrency, onError, handle, startReplay, signal, stopTimeoutMs } = options;
+  const connection = {
     connectionString: url,
     application_name: "relaymark worker",
-    max: CONNECTIONS,
+    max: connections - 1,
     connectionTimeoutMillis: 5_000,
     options: "-c statement_timeout=10000",
+    // pg-boss hands this on to the driver. Without it, a connection that went
+    // silent would keep the worker waiting for a quarter of an hour.
+    query_timeout: SILENT_AFTER_MS,
+  };
+  const boss = new PgBoss({
+    ...connection,
     migrate: false,
     schedule: false,
     useListenNotify: true,
