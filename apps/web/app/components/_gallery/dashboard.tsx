@@ -57,7 +57,7 @@ const destination = (id: string, name: string, changes: Partial<Destination> = {
   ...changes,
 });
 
-const connections: Connections = {
+export const connections: Connections = {
   sources: (["stripe", "shopify", "github", "custom"] as const).map((kind) => ({
     id: kind,
     kind,

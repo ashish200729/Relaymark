@@ -64,6 +64,7 @@ export default async function startProduct(): Promise<() => Promise<void>> {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     NODE_ENV: "production",
+    SHOW_COMPONENTS: "1",
     DATABASE_URL: database.url,
     WEB_URL,
     API_URL: `http://127.0.0.1:${API_PORT}`,

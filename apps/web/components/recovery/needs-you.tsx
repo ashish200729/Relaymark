@@ -10,7 +10,7 @@ import { getTitle, OpenedEvent, useEventDetails } from "@/components/dashboard/o
 import { SimulatedTag } from "@/components/events/simulated-tag";
 import { SourceGlyph } from "@/components/events/source-kinds";
 import { describeResult } from "@/components/events/types";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { SidePanel } from "@/components/ui/dialog";
 import { Alert, LoadMore } from "@/components/ui/feedback";
 import { Icon } from "@/components/ui/icon";

@@ -6,7 +6,7 @@ import { EventTable } from "@/components/events/event-table";
 import { HealthTable } from "@/components/overview/destination-health";
 import { Figures } from "@/components/overview/figures";
 import { OpenIncidents } from "@/components/overview/open-incidents";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { Alert } from "@/components/ui/feedback";
 import { formatCount, formatNames } from "@/lib/format";
 import { explainFailure } from "@/lib/send-request";

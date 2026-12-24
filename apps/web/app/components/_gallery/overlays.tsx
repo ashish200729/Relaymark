@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AttemptHistory } from "@/components/events/attempt-history";
 import { RangeFilter } from "@/components/dashboard/range-filter";
+import { WorkspaceProvider } from "@/components/dashboard/workspace/workspace";
 import { StatusBadge } from "@/components/events/status-badge";
 import { ResendDialog, type Question } from "@/components/recovery/resend-dialog";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { Dialog, SidePanel } from "@/components/ui/dialog";
 import { Menu } from "@/components/ui/menu";
 import { Time } from "@/components/ui/time";
 import { useToast } from "@/components/ui/toast";
+import { connections } from "./dashboard";
 import { paymentEvent } from "./sample-events";
 import { Example, Section } from "./section";
 
@@ -76,7 +78,10 @@ export function Overlays() {
         open={open === "dialog"}
         title="Remove Orders?"
       />
-      <ResendDialog onClose={close} onSend={() => Promise.resolve(undefined)} question={open === "resend" ? question : undefined} />
+      {/* It says how long each destination is tried again. */}
+      <WorkspaceProvider connections={connections} email="" isSample projectName="Juniper Goods" sourceOrder={[]}>
+        <ResendDialog onClose={close} onSend={() => Promise.resolve(undefined)} question={open === "resend" ? question : undefined} />
+      </WorkspaceProvider>
       {failed && (
         <SidePanel
           footer={
