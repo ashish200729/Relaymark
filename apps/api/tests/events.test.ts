@@ -190,3 +190,16 @@ test("only the start of a huge payload is sent to the browser", async () => {
   assert.equal(payload.length, 512 * 1024);
   assert.equal(payloadBytes, 900_011);
 });
+
+test("the time an event is tried until never comes before its next try", async () => {
+  const { person, shop, send } = await newShop();
+  const id = await send();
+  const firstAttemptAt = new Date(Date.now() - 3 * 3_600_000);
+  const nextAttemptAt = new Date(Date.now() + 3_600_000);
+  await database.db.update(schema.deliveries).set({ state: "retrying", firstAttemptAt, nextAttemptAt }).where(eq(schema.deliveries.eventId, id));
+  const readEnd = async () => (await person.load<EventDetails>(`events/${id}`)).deliveries[0]?.triesUntil;
+  assert.equal(await readEnd(), new Date(firstAttemptAt.getTime() + shop.retryHours * 3_600_000).toISOString());
+
+  await person.change("PATCH", `destinations/${shop.id}`, { retryHours: 1 });
+  assert.equal(await readEnd(), nextAttemptAt.toISOString());
+});

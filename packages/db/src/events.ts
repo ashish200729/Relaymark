@@ -65,7 +65,10 @@ const listedDelivery = {
   status: deliveryStatus,
   // Nothing is sent to an app that is disabled or gone, whatever was planned.
   nextAttemptAt: sql<Date | null>`case when ${apps.isEnabled} then ${deliveries.nextAttemptAt} end`.mapWith(deliveries.nextAttemptAt),
-  triesUntil: sql<Date | null>`${deliveries.firstAttemptAt} + make_interval(hours => ${apps.retryHours})`.mapWith(deliveries.firstAttemptAt),
+  // A try that was planned before someone chose fewer hours still happens.
+  triesUntil: sql<Date | null>`greatest(${deliveries.firstAttemptAt} + make_interval(hours => ${apps.retryHours}), ${deliveries.nextAttemptAt})`.mapWith(
+    deliveries.firstAttemptAt,
+  ),
 };
 
 const readDeliveries = (db: Database, eventIds: string[]) =>
