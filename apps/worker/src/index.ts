@@ -1,15 +1,11 @@
-import { createDatabase, HEARTBEAT_INTERVAL_MS, recordHeartbeat } from "@relaymark/db";
+import { createSendEvent } from "@relaymark/sending";
 import { describeError } from "@relaymark/shared";
 import { pino } from "pino";
 import { loadEnv } from "./lib/env.ts";
-import { repeat } from "./lib/repeat.ts";
+import { runWorker } from "./worker.ts";
 
 const env = loadEnv();
 const log = pino({ level: env.LOG_LEVEL, serializers: { err: describeError } });
-const database = createDatabase({
-  url: env.DATABASE_URL,
-  onConnectionError: (error) => log.error(error, "database connection dropped"),
-});
 
 const shutdown = new AbortController();
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -27,10 +23,11 @@ process.once("uncaughtException", (error) => {
 });
 
 log.info("worker started");
-await repeat(() => recordHeartbeat(database.db), {
-  intervalMs: HEARTBEAT_INTERVAL_MS,
+await runWorker({
+  databaseUrl: env.DATABASE_URL,
+  secretsKey: env.SECRETS_KEY,
+  sendEvent: createSendEvent(),
+  log,
   signal: shutdown.signal,
-  onError: (error) => log.error(error, "heartbeat failed"),
 });
-await database.close();
 log.info("worker stopped");
