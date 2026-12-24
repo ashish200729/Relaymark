@@ -37,6 +37,8 @@ test("an outage is told while it happens, and so is its end", async ({ page, per
   await expect(headline(page)).toHaveText("Ready for the first event.");
   await expect(bell(page)).toHaveAccessibleName("Notifications");
 
+  // Two test apps that nothing is sent to.
+  await person.request("PUT", "playground", {});
   for (let left = 3; left > 0; left -= 1) await send(request, custom);
   await test.step("the overview tells deliveries from events, and names what holds them up", async () => {
     await expect(headline(page)).toHaveText("Test app did not accept 3 deliveries. Nothing needs you yet.", { timeout: 15_000 });
@@ -47,6 +49,7 @@ test("an outage is told while it happens, and so is its end", async ({ page, per
     await expect(incidents).toContainText(/3 events\. Next try at .+ Relaymark keeps trying until .+, and needs you only after that\./);
     const health = page.getByRole("table", { name: "Destination health" });
     await expect(health.getByRole("row", { name: /Test app/ })).toContainText("500 Internal Server Error");
+    await expect(health.locator("tbody").getByRole("row")).toHaveCount(1);
   });
 
   await test.step("one message says it, and the sidebar counts it", async () => {

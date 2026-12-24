@@ -14,7 +14,7 @@ import { LIVE_MS, useLive } from "@/lib/use-live";
 import { Activity, addUp, getTotal } from "./activity";
 import { ConnectAlert } from "./connect-alert";
 import { getEventHref } from "./find-events";
-import { getSending } from "./find-routes";
+import { getPlaygroundApps, getSending } from "./find-routes";
 import { Intro, panel, Part } from "./intro";
 import { LoadFailure } from "./load-failure";
 import { Route } from "./route";
@@ -151,6 +151,9 @@ export function Overview() {
   if (!data) return failure ? <LoadFailure failure={failure} onRetry={retry} /> : <Loading />;
   const { day, latest, incidents, destinations: health } = data;
   const hasEvents = latest.length > 0;
+  // The playground is part of the picture only while it was sent something.
+  const testApps = getPlaygroundApps(sources, destinations);
+  const shown = destinations.filter((app) => !testApps.includes(app) || health.some(({ id, lastAnswer }) => id === app.id && lastAnswer));
   return (
     <>
       {failure && (
@@ -190,12 +193,12 @@ export function Overview() {
       <Part title="Where events go">
         <Route day={day} health={health} />
       </Part>
-      {hasEvents && destinations.length > 0 && (
+      {hasEvents && shown.length > 0 && (
         <Part
           end={<p className="text-ui text-muted-foreground">What each really answered in the last 24 hours.</p>}
           title="Destination health"
         >
-          <HealthTable destinations={destinations} health={health} />
+          <HealthTable destinations={shown} health={health} />
         </Part>
       )}
       {hasEvents && (
